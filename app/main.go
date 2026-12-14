@@ -12,10 +12,12 @@ import (
 	"io/fs"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -56,26 +58,32 @@ type Info struct {
 }
 
 type Progress struct {
-	Busy  bool     `json:"busy"`
-	Task  string   `json:"task"`
-	Lines []string `json:"lines"`
-	OK    *bool    `json:"ok"`
+	Busy        bool     `json:"busy"`
+	Cancellable bool     `json:"cancellable"`
+	Task        string   `json:"task"`
+	Lines       []string `json:"lines"`
+	OK          *bool    `json:"ok"`
 }
 
 type Svc struct {
-	mu       sync.Mutex
-	path     string
-	state    string
-	stateErr string
-	prog     Progress
-	lockf    *os.File // 游戏目录下的任务锁，子进程继承，助手被关掉也不会并发
-	srvVer   string   // 补丁服务器上的最新游戏版本（缓存）
-	srvAt    time.Time
+	mu         sync.Mutex
+	path       string
+	state      string
+	stateErr   string
+	prog       Progress
+	lockf      *os.File // 游戏目录下的任务锁，子进程继承，助手被关掉也不会并发
+	taskCtx    context.Context
+	taskCancel context.CancelFunc
+	srvVer     string    // 补丁服务器上的最新游戏版本（缓存）
+	srvMod     time.Time // 补丁服务器最新版本发布时间（缓存）
+	srvAt      time.Time
 
 	updMu   sync.Mutex
 	updProg UpdateProgress
 	lastUpd *Update
 }
+
+var errCancelled = errors.New("已手动取消")
 
 func home() string { h, _ := os.UserHomeDir(); return h }
 
@@ -399,29 +407,91 @@ func (s *Svc) say(f string, a ...any) {
 }
 
 // begin 检查前置条件并占用任务锁。
-func (s *Svc) begin(task string) (string, error) {
+func (s *Svc) begin(task string, cancellable bool) (string, context.Context, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.prog.Busy {
-		return "", errors.New("已有任务在进行中")
+		return "", nil, errors.New("已有任务在进行中")
 	}
 	if !validGame(s.path) {
-		return "", errors.New("还没有找到游戏目录")
+		return "", nil, errors.New("还没有找到游戏目录")
 	}
 	if gameRunning() {
-		return "", errors.New("请先完全退出游戏和启动器")
+		return "", nil, errors.New("请先完全退出游戏和启动器")
 	}
 	lf, err := os.OpenFile(filepath.Join(s.path, ".poe2zh.lock"), os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
 		lf.Close()
-		return "", errors.New("上一次的汉化/还原还在后台进行，请等一两分钟再试")
+		return "", nil, errors.New("上一次的汉化/还原还在后台进行，请等一两分钟再试")
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	s.lockf = lf
-	s.prog = Progress{Busy: true, Task: task}
-	return s.path, nil
+	s.taskCtx = ctx
+	s.taskCancel = cancel
+	s.prog = Progress{Busy: true, Cancellable: cancellable, Task: task}
+	return s.path, ctx, nil
+}
+
+func (s *Svc) setCancellable(v bool) {
+	s.mu.Lock()
+	s.prog.Cancellable = v
+	s.mu.Unlock()
+}
+
+// Cancel 安全取消正在进行的汉化/核对任务（尚未改动正式游戏文件阶段）。
+func (s *Svc) Cancel() error {
+	s.mu.Lock()
+	if !s.prog.Busy {
+		s.mu.Unlock()
+		return errors.New("当前没有正在进行的任务")
+	}
+	if !s.prog.Cancellable || s.taskCancel == nil {
+		s.mu.Unlock()
+		return errors.New("正在写入最终文件（仅需 1～2 秒），为保护游戏文件此时不可取消")
+	}
+	cancel := s.taskCancel
+	s.prog.Cancellable = false
+	s.prog.Lines = append(s.prog.Lines, "⚠️ 正在取消任务并清理临时文件……")
+	s.mu.Unlock()
+	cancel()
+	return nil
+}
+
+// runPyWithCtx 运行 Python 补丁/核对脚本，支持通过 ctx 立即终止整个子进程组。
+func (s *Svc) runPyWithCtx(ctx context.Context, root string, lf *os.File, script string, args ...string) error {
+	if ctx.Err() != nil {
+		return errCancelled
+	}
+	c := exec.Command(python(), append([]string{"-I", filepath.Join(root, "tools", script)}, args...)...)
+	c.Stdout, c.Stderr = lf, lf
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	s.mu.Lock()
+	c.ExtraFiles = []*os.File{s.lockf}
+	s.mu.Unlock()
+	if err := c.Start(); err != nil {
+		return err
+	}
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			if c.Process != nil {
+				_ = syscall.Kill(-c.Process.Pid, syscall.SIGTERM)
+				time.Sleep(300 * time.Millisecond)
+				_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+			}
+		case <-done:
+		}
+	}()
+	err := c.Wait()
+	close(done)
+	if ctx.Err() != nil {
+		return errCancelled
+	}
+	return err
 }
 
 // finish 结束任务。done 是成功后已知的语言状态（ZH/EN），直接记下，界面不必再花几秒重新读取 ggpk；
@@ -429,7 +499,9 @@ func (s *Svc) begin(task string) (string, error) {
 func (s *Svc) finish(err error, done string) {
 	s.mu.Lock()
 	ok := err == nil
-	if err != nil {
+	if errors.Is(err, errCancelled) {
+		s.prog.Lines = append(s.prog.Lines, "⚠️ 已取消本次任务（游戏文件未被改动）。")
+	} else if err != nil {
 		s.prog.Lines = append(s.prog.Lines, "❌ "+err.Error())
 		var de *detailErr
 		if errors.As(err, &de) && len(de.detail) > 0 {
@@ -438,10 +510,15 @@ func (s *Svc) finish(err error, done string) {
 		}
 		s.prog.Lines = append(s.prog.Lines, "（游戏文件没有被改动）")
 	}
-	s.prog.Busy, s.prog.OK, s.state, s.stateErr = false, &ok, "", ""
+	s.prog.Busy, s.prog.Cancellable, s.prog.OK, s.state, s.stateErr = false, false, &ok, "", ""
 	if ok && done != "" {
 		s.state = done
 	}
+	if s.taskCancel != nil {
+		s.taskCancel()
+		s.taskCancel = nil
+	}
+	s.taskCtx = nil
 	if s.lockf != nil {
 		s.lockf.Close()
 		s.lockf = nil
@@ -482,11 +559,11 @@ func logPath() string {
 }
 
 func (s *Svc) Localize() error {
-	g, err := s.begin("汉化")
+	g, ctx, err := s.begin("汉化", true)
 	if err != nil {
 		return err
 	}
-	go func() { s.finish(s.localize(g), "ZH") }()
+	go func() { s.finish(s.localize(ctx, g), "ZH") }()
 	return nil
 }
 
@@ -552,23 +629,32 @@ func copyFileAtomic(src, dst string) error {
 	return os.Rename(tmp, dst)
 }
 
-func (s *Svc) localize(g string) error {
+func (s *Svc) localize(ctx context.Context, g string) error {
 	root := toolsRoot()
 	if root == "" {
 		return errors.New("找不到汉化工具（tools/ 和 lib/）")
 	}
 	if gameMode(g) == "steam" {
-		return s.localizeSteam(g, root)
+		return s.localizeSteam(ctx, g, root)
 	}
 	ggpk, off, pt := filepath.Join(g, "Content.ggpk"), filepath.Join(g, "Content.ggpk.official"), filepath.Join(g, "Content.ggpk.patchtest")
 	s.say("检查运行环境……")
 	if e := envProblem(true); e != "" {
 		return errors.New(e)
 	}
+	if ctx.Err() != nil {
+		return errCancelled
+	}
 	s.say("检查当前状态……")
 	st, why := readState(g)
+	if ctx.Err() != nil {
+		return errCancelled
+	}
 	s.say("检查游戏版本……")
 	gv := s.gameVer(g, true)
+	if ctx.Err() != nil {
+		return errCancelled
+	}
 	switch st {
 	case "EN":
 		if gv.Newer {
@@ -609,12 +695,7 @@ func (s *Svc) localize(g string) error {
 	}
 	defer lf.Close()
 	run := func(script string, args ...string) error {
-		c := exec.Command(python(), append([]string{"-I", filepath.Join(root, "tools", script)}, args...)...)
-		c.Stdout, c.Stderr = lf, lf
-		s.mu.Lock()
-		c.ExtraFiles = []*os.File{s.lockf}
-		s.mu.Unlock()
-		return c.Run()
+		return s.runPyWithCtx(ctx, root, lf, script, args...)
 	}
 	fail := func(msg string) error {
 		os.Remove(pt)
@@ -625,15 +706,28 @@ func (s *Svc) localize(g string) error {
 		return &detailErr{msg + "。完整日志：" + logPath() + "（反馈问题时请附上）", tailLines(string(b), 6)}
 	}
 	if err := run("patch_tw.py", pt); err != nil {
+		if errors.Is(err, errCancelled) {
+			os.Remove(pt)
+			return errCancelled
+		}
 		return fail("打补丁失败（游戏可能大改版了，需要等汉化工具更新）")
 	}
 	s.say("核对补丁……")
 	if err := run("verify_tw.py", pt, off); err != nil {
+		if errors.Is(err, errCancelled) {
+			os.Remove(pt)
+			return errCancelled
+		}
 		return fail("核对没通过，已放弃本次补丁")
+	}
+	if ctx.Err() != nil {
+		os.Remove(pt)
+		return errCancelled
 	}
 	if b, _ := os.ReadFile(logPath()); !strings.Contains(string(b), "OVERALL: PASS") {
 		return fail("核对没通过，已放弃本次补丁")
 	}
+	s.setCancellable(false)
 	if err := os.Rename(pt, ggpk); err != nil {
 		return err
 	}
@@ -641,7 +735,7 @@ func (s *Svc) localize(g string) error {
 	return nil
 }
 
-func (s *Svc) localizeSteam(g, root string) error {
+func (s *Svc) localizeSteam(ctx context.Context, g, root string) error {
 	bakDir := filepath.Join(g, steamBackupDir)
 	bakManifest := filepath.Join(bakDir, "manifest.json")
 	staging := filepath.Join(g, steamStageDir)
@@ -650,10 +744,19 @@ func (s *Svc) localizeSteam(g, root string) error {
 	if e := envProblem(true); e != "" {
 		return errors.New(e)
 	}
+	if ctx.Err() != nil {
+		return errCancelled
+	}
 	s.say("检查当前状态……")
 	st, why := readState(g)
+	if ctx.Err() != nil {
+		return errCancelled
+	}
 	s.say("检查 Steam 游戏版本……")
 	gv := s.gameVer(g, true)
+	if ctx.Err() != nil {
+		return errCancelled
+	}
 
 	sourceOverlay := ""
 	switch st {
@@ -687,12 +790,7 @@ func (s *Svc) localizeSteam(g, root string) error {
 	}
 	defer lf.Close()
 	run := func(script string, args ...string) error {
-		c := exec.Command(python(), append([]string{"-I", filepath.Join(root, "tools", script)}, args...)...)
-		c.Stdout, c.Stderr = lf, lf
-		s.mu.Lock()
-		c.ExtraFiles = []*os.File{s.lockf}
-		s.mu.Unlock()
-		return c.Run()
+		return s.runPyWithCtx(ctx, root, lf, script, args...)
 	}
 	fail := func(msg string) error {
 		os.RemoveAll(staging)
@@ -710,11 +808,23 @@ func (s *Svc) localizeSteam(g, root string) error {
 		verifyArgs = append(verifyArgs, sourceOverlay)
 	}
 	if err := run("patch_tw.py", patchArgs...); err != nil {
+		if errors.Is(err, errCancelled) {
+			os.RemoveAll(staging)
+			return errCancelled
+		}
 		return fail("打补丁失败（游戏可能大改版了，需要等汉化工具更新）")
 	}
 	s.say("核对补丁……")
 	if err := run("verify_tw.py", verifyArgs...); err != nil {
+		if errors.Is(err, errCancelled) {
+			os.RemoveAll(staging)
+			return errCancelled
+		}
 		return fail("核对没通过，已放弃本次补丁")
+	}
+	if ctx.Err() != nil {
+		os.RemoveAll(staging)
+		return errCancelled
 	}
 	if b, _ := os.ReadFile(logPath()); !strings.Contains(string(b), "OVERALL: PASS") {
 		return fail("核对没通过，已放弃本次补丁")
@@ -725,6 +835,9 @@ func (s *Svc) localizeSteam(g, root string) error {
 		os.RemoveAll(staging)
 		return fmt.Errorf("读取补丁清单失败：%v", err)
 	}
+
+	// 进入最终备份与原子替换阶段（仅 1～2 秒），此时禁止中断以确保游戏文件完整
+	s.setCancellable(false)
 
 	if st == "EN" {
 		s.say("保存英文原版备份（仅备份改动的 2 个文件）……")
@@ -747,6 +860,11 @@ func (s *Svc) localizeSteam(g, root string) error {
 			os.WriteFile(officialVerFile(g), []byte(gv.Local+"\n"), 0o644)
 		} else {
 			os.Remove(officialVerFile(g))
+		}
+		if gv.ServerVer != "" {
+			os.WriteFile(officialGGGVerFile(g), []byte(gv.ServerVer+"\n"), 0o644)
+		} else {
+			os.Remove(officialGGGVerFile(g))
 		}
 	}
 
@@ -805,7 +923,7 @@ func (s *Svc) restoreSteam(g string) error {
 }
 
 func (s *Svc) Restore() error {
-	g, err := s.begin("还原英文")
+	g, _, err := s.begin("还原英文", false)
 	if err != nil {
 		return err
 	}
@@ -834,7 +952,7 @@ func (s *Svc) Restore() error {
 }
 
 func (s *Svc) RestoreV1() error {
-	g, err := s.begin("切回上一版繁中")
+	g, _, err := s.begin("切回上一版繁中", false)
 	if err != nil {
 		return err
 	}
@@ -932,6 +1050,34 @@ func serverGameVer() (string, error) {
 	return "", errors.New("补丁服务器的回复里没有版本号")
 }
 
+// serverGameVerInfo 向官方补丁服务器查询最新版本号，并通过 HEAD 请求获取补丁发布时间。
+func serverGameVerInfo() (string, time.Time, error) {
+	v, err := serverGameVer()
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	var mod time.Time
+	req, err := http.NewRequest("HEAD", "https://patch-poe2.poecdn.com/"+v+"/Bundles2/_.index.bin", nil)
+	if err == nil {
+		req.Header.Set("User-Agent", "poe2zh-helper/"+version)
+		if resp, herr := (&http.Client{Timeout: 5 * time.Second}).Do(req); herr == nil {
+			resp.Body.Close()
+			if lm := resp.Header.Get("Last-Modified"); lm != "" {
+				if t, perr := http.ParseTime(lm); perr == nil {
+					mod = t
+				}
+			}
+		}
+	}
+	return v, mod, nil
+}
+
+func formatLocalTime(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Local().Format("2006-01-02 15:04")
+}
 // localGameVer 从游戏日志里找最后一次官方启动器更新到的版本；找不到返回 ""。
 func localGameVer(g string) string {
 	f, err := os.Open(filepath.Join(g, "Cache/Logs/Client.txt"))
@@ -981,17 +1127,27 @@ func officialVer(g string) string {
 	return strings.TrimSpace(string(b))
 }
 
+func officialGGGVerFile(g string) string {
+	return filepath.Join(g, steamBackupDir, "ggg_version")
+}
+
+func officialGGGVer(g string) string {
+	b, _ := os.ReadFile(officialGGGVerFile(g))
+	return strings.TrimSpace(string(b))
+}
+
 var (
-	reAcfBuild  = regexp.MustCompile(`"buildid"\s+"(\d+)"`)
-	reAcfTarget = regexp.MustCompile(`"TargetBuildID"\s+"(\d+)"`)
+	reAcfBuild   = regexp.MustCompile(`"buildid"\s+"(\d+)"`)
+	reAcfTarget  = regexp.MustCompile(`"TargetBuildID"\s+"(\d+)"`)
+	reAcfUpdated = regexp.MustCompile(`"LastUpdated"\s+"(\d+)"`)
 )
 
-// steamBuildVer 从 Steam 的 appmanifest_2694490.acf 读取本机 buildid 与待更新的 TargetBuildID。
-func steamBuildVer(g string) (local, target string) {
+// steamBuildVer 从 Steam 的 appmanifest_2694490.acf 读取本机 buildid、待更新 TargetBuildID 与最后更新时间。
+func steamBuildVer(g string) (local, target string, updatedAt time.Time) {
 	acf := filepath.Join(g, "../../appmanifest_"+steamAppID+".acf")
 	b, err := os.ReadFile(acf)
 	if err != nil {
-		return "", ""
+		return "", "", time.Time{}
 	}
 	if m := reAcfBuild.FindSubmatch(b); m != nil {
 		local = string(m[1])
@@ -999,57 +1155,92 @@ func steamBuildVer(g string) (local, target string) {
 	if m := reAcfTarget.FindSubmatch(b); m != nil {
 		target = string(m[1])
 	}
-	return local, target
+	if m := reAcfUpdated.FindSubmatch(b); m != nil {
+		if sec, err := strconv.ParseInt(string(m[1]), 10, 64); err == nil && sec > 0 {
+			updatedAt = time.Unix(sec, 0)
+		}
+	}
+	return local, target, updatedAt
 }
 
 // GameVer 是本机游戏版本与官方最新版本的比较结果。
 type GameVer struct {
-	Local  string `json:"local"`  // 本机（最后一次官方启动器更新到的版本）
-	Server string `json:"server"` // 官方补丁服务器上的最新版本
-	Newer  bool   `json:"newer"`  // 官方有更新还没装
-	Err    string `json:"err"`    // 查询服务器失败的原因
+	Local      string `json:"local"`      // 本机版本（Steam Build 或官网版本号）
+	LocalDate  string `json:"localDate"`  // 本机最后更新日期（YYYY-MM-DD HH:MM）
+	Server     string `json:"server"`     // 待更新目标版本（Steam Build 或 GGG 官方版本）
+	ServerVer  string `json:"serverVer"`  // GGG 官方补丁服务器最新版本号
+	ServerDate string `json:"serverDate"` // GGG 官方补丁发布日期（YYYY-MM-DD HH:MM）
+	Newer      bool   `json:"newer"`      // 官方或 Steam 有未安装的更新
+	Err        string `json:"err"`        // 查询服务器失败的原因
 }
 
-// serverVer 带 1 分钟缓存地查询最新版本。
-func (s *Svc) serverVer(force bool) (string, error) {
+// serverVer 带 1 分钟缓存地查询官方最新版本号和发布时间。
+func (s *Svc) serverVer(force bool) (string, time.Time, error) {
 	s.mu.Lock()
-	v, at := s.srvVer, s.srvAt
+	v, mod, at := s.srvVer, s.srvMod, s.srvAt
 	s.mu.Unlock()
 	if !force && v != "" && time.Since(at) < time.Minute {
-		return v, nil
+		return v, mod, nil
 	}
-	v, err := serverGameVer()
+	v, mod, err := serverGameVerInfo()
 	if err != nil {
-		return "", err
+		return "", time.Time{}, err
 	}
 	s.mu.Lock()
-	s.srvVer, s.srvAt = v, time.Now()
+	s.srvVer, s.srvMod, s.srvAt = v, mod, time.Now()
 	s.mu.Unlock()
-	return v, nil
+	return v, mod, nil
+}
+
+func steamHasNewerGGG(officialGGG, serverVer string, localUpdated, serverMod time.Time) bool {
+	if serverVer != "" && officialGGG != "" && newerThan(serverVer, officialGGG) {
+		return true
+	}
+	if !localUpdated.IsZero() && !serverMod.IsZero() && serverMod.After(localUpdated.Add(10*time.Minute)) {
+		return true
+	}
+	return false
 }
 
 func (s *Svc) gameVer(g string, force bool) GameVer {
 	if gameMode(g) == "steam" {
-		local, target := steamBuildVer(g)
-		r := GameVer{}
+		local, target, updatedAt := steamBuildVer(g)
+		r := GameVer{
+			LocalDate: formatLocalTime(updatedAt),
+		}
 		if local != "" {
 			r.Local = "Build " + local
+		}
+		if v, mod, err := s.serverVer(force); err == nil {
+			r.ServerVer = v
+			r.ServerDate = formatLocalTime(mod)
+			if steamHasNewerGGG(officialGGGVer(g), v, updatedAt, mod) {
+				r.Newer = true
+				r.Server = "官方 " + v
+			}
+		} else {
+			r.Err = "查不到 GGG 线上版本"
 		}
 		if target != "" && target != "0" && target != local {
 			r.Server = "Build " + target
 			r.Newer = true
-		} else if local != "" {
+		} else if !r.Newer && local != "" {
 			r.Server = r.Local
 		}
 		return r
 	}
 	r := GameVer{Local: localGameVer(g)}
-	v, err := s.serverVer(force)
+	if st, err := os.Stat(filepath.Join(g, "Content.ggpk")); err == nil {
+		r.LocalDate = formatLocalTime(st.ModTime())
+	}
+	v, mod, err := s.serverVer(force)
 	if err != nil {
 		r.Err = "查不到官方最新版本（网络不通？）"
 		return r
 	}
 	r.Server = v
+	r.ServerVer = v
+	r.ServerDate = formatLocalTime(mod)
 	r.Newer = r.Local != "" && newerThan(v, r.Local)
 	return r
 }
@@ -1067,7 +1258,7 @@ func (s *Svc) GameVersion(force bool) GameVer {
 
 // UpdateGame 为官方更新做准备：繁中状态先还原英文，然后打开官方启动器或 Steam 让它更新。
 func (s *Svc) UpdateGame() error {
-	g, err := s.begin("更新游戏")
+	g, _, err := s.begin("更新游戏", false)
 	if err != nil {
 		return err
 	}
@@ -1123,7 +1314,7 @@ func main() {
 	web, _ := fs.Sub(webFS, "web")
 	mygo.SetFrontend(web)
 	mygo.App.WhenReady(func() {
-		win := mygo.NewWindow(mygo.WindowOptions{Title: "流放之路 2 汉化助手", URL: "/", Width: 480, Height: 600})
+		win := mygo.NewWindow(mygo.WindowOptions{Title: "流放之路 2 汉化助手", URL: "/", Width: 780, Height: 820})
 		if out := os.Getenv("POE2ZH_SNAPSHOT"); out != "" { // 自检：逐个界面状态截图后退出（只改界面，不调用任何操作）
 			go func() {
 				time.Sleep(8 * time.Second)
