@@ -1,10 +1,21 @@
-# Traditional Chinese patch for PoE2 Mac Content.ggpk (GGPK v4).
+# Traditional Chinese patch for PoE2 Mac Content.ggpk (GGPK v4) and Steam Bundles2/.
 # SAFETY: only writes to a path ending in ".patchtest". Refuses anything else.
-import sys, os, struct, re, hashlib, time
+import sys, os, struct, re, hashlib, time, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poeidx, poeget
 
-TARGET = sys.argv[1]
+STEAM_MODE = False
+SOURCE_OVERLAY = None
+if len(sys.argv) >= 4 and sys.argv[1] == "--steam":
+    STEAM_MODE = True
+    GAME_DIR = sys.argv[2]
+    TARGET = sys.argv[3]
+    SOURCE_OVERLAY = sys.argv[4] if len(sys.argv) >= 5 and sys.argv[4] else None
+    if not os.path.isdir(GAME_DIR):
+        sys.exit("refusing: steam game directory not found: " + GAME_DIR)
+else:
+    TARGET = sys.argv[1]
+
 if not TARGET.endswith(".patchtest"):
     sys.exit("refusing: target must end with .patchtest")
 HOST_BUNDLE = "Folders/data/36/statdescriptions"
@@ -13,7 +24,7 @@ t0 = time.time()
 def log(*a): print("[%5.1fs]" % (time.time() - t0), *a, flush=True)
 
 # ---------------- read phase (rb) ----------------
-st = poeget.Store(TARGET)
+st = poeget.Store(GAME_DIR, overlay=SOURCE_OVERLAY) if STEAM_MODE else poeget.Store(TARGET)
 paths = st.paths
 idx_raw = st.g.read_file("Bundles2/_.index.bin")
 idx = bytearray(poeidx.decompress_bundle(idx_raw))
@@ -227,6 +238,31 @@ assert poeidx.decompress_bundle(new_host) == bytes(host_data)
 assert poeidx.decompress_bundle(new_index) == bytes(idx)
 log("built raw bundles: host %.1f MB, index %.1f MB" % (len(new_host) / 1e6, len(new_index) / 1e6))
 
+targets = {"Bundles2/" + HOST_BUNDLE + ".bundle.bin": new_host, "Bundles2/_.index.bin": new_index}
+
+if STEAM_MODE:
+    # ---------------- Steam write phase (staging directory only) ----------------
+    os.makedirs(TARGET, exist_ok=True)
+    for rel, data in targets.items():
+        dst = os.path.join(TARGET, *rel.split("/"))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "wb") as wf:
+            wf.write(data)
+            wf.flush()
+            os.fsync(wf.fileno())
+        log("staged", rel, "size", len(data))
+    manifest = {
+        "host_bundle": HOST_BUNDLE,
+        "files": list(targets.keys()),
+    }
+    mpath = os.path.join(TARGET, "manifest.json")
+    with open(mpath, "w", encoding="utf-8") as mf:
+        json.dump(manifest, mf, ensure_ascii=False, indent=2)
+        mf.flush()
+        os.fsync(mf.fileno())
+    log("done; staged %d files in %s" % (len(targets), TARGET))
+    sys.exit(0)
+
 # ---------------- GGPK write phase (r+b, append + pointer/hash updates) ----------------
 g = st.g
 def chain(path):
@@ -257,7 +293,6 @@ def rec(o):
         d["ents"] = [struct.unpack("<iQ", f.read(12)) for _ in range(cnt)]
     return d
 
-targets = {"Bundles2/" + HOST_BUNDLE + ".bundle.bin": new_host, "Bundles2/_.index.bin": new_index}
 chains = {k: chain(k) for k in targets}
 
 wf = open(TARGET, "r+b")

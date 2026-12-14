@@ -12,12 +12,10 @@ import (
 	"io/fs"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -29,15 +27,22 @@ import (
 //go:embed all:web
 var webFS embed.FS
 
-const appExe = "Path of Exile 2.app/Contents/MacOS/Path of Exile 2"
+const (
+	appExe         = "Path of Exile 2.app/Contents/MacOS/Path of Exile 2"
+	steamExe       = "PathOfExileClient.app/Contents/MacOS/Path of Exile 2"
+	steamAppID     = "2694490"
+	steamBackupDir = ".poe2zh-official"
+	steamStageDir  = ".poe2zh.patchtest"
+)
 
 // version 由 build.sh 从 Info.plist 注入（-X main.version=…）。
 var version = "dev"
 
-const repo = "amesterdamcat/POE2-macOS-Chinese-helper"
+const repo = "summer19940609/POE2-macOS-Chinese-helper"
 
 type Info struct {
 	Path        string `json:"path"`
+	Mode        string `json:"mode"`     // standalone / steam / ""
 	Valid       bool   `json:"valid"`
 	State       string `json:"state"`    // ZH / EN / ?
 	StateErr    string `json:"stateErr"` // State 为 ? 时的具体原因
@@ -66,6 +71,10 @@ type Svc struct {
 	lockf    *os.File // 游戏目录下的任务锁，子进程继承，助手被关掉也不会并发
 	srvVer   string   // 补丁服务器上的最新游戏版本（缓存）
 	srvAt    time.Time
+
+	updMu   sync.Mutex
+	updProg UpdateProgress
+	lastUpd *Update
 }
 
 func home() string { h, _ := os.UserHomeDir(); return h }
@@ -95,8 +104,45 @@ func toolsRoot() string {
 
 func fileExists(p string) bool { st, err := os.Stat(p); return err == nil && !st.IsDir() }
 
+// gameMode 返回游戏安装类型："standalone"、"steam"，或无效时返回 ""。
+func gameMode(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	if fileExists(filepath.Join(dir, "Content.ggpk")) && fileExists(filepath.Join(dir, appExe)) {
+		return "standalone"
+	}
+	if fileExists(filepath.Join(dir, "Bundles2/_.index.bin")) && fileExists(filepath.Join(dir, steamExe)) {
+		return "steam"
+	}
+	return ""
+}
+
 func validGame(dir string) bool {
-	return fileExists(filepath.Join(dir, "Content.ggpk")) && fileExists(filepath.Join(dir, appExe))
+	return gameMode(dir) != ""
+}
+
+var reVdfPath = regexp.MustCompile(`"path"\s+"([^"]+)"`)
+
+// steamLibraries 解析 Steam 的 libraryfolders.vdf，找到本机和外接硬盘上的所有 Steam 库路径。
+func steamLibraries() []string {
+	seen := map[string]bool{}
+	var libs []string
+	add := func(p string) {
+		p = filepath.Clean(strings.ReplaceAll(p, `\\`, `/`))
+		if p != "" && !seen[p] {
+			seen[p] = true
+			libs = append(libs, p)
+		}
+	}
+	def := filepath.Join(home(), "Library/Application Support/Steam")
+	add(def)
+	if b, err := os.ReadFile(filepath.Join(def, "steamapps/libraryfolders.vdf")); err == nil {
+		for _, m := range reVdfPath.FindAllSubmatch(b, -1) {
+			add(string(m[1]))
+		}
+	}
+	return libs
 }
 
 func detect() string {
@@ -104,15 +150,34 @@ func detect() string {
 	if b, err := os.ReadFile(cfgFile()); err == nil && json.Unmarshal(b, &c) == nil && validGame(c.Path) {
 		return c.Path
 	}
+	var cands []string
 	for _, d := range []string{
 		filepath.Join(home(), "Library/Application Support/Path of Exile 2"),
 		"/Applications/Path of Exile 2",
 	} {
 		if validGame(d) {
+			cands = append(cands, d)
+		}
+	}
+	for _, lib := range steamLibraries() {
+		d := filepath.Join(lib, "steamapps/common/Path of Exile 2")
+		if validGame(d) {
+			cands = append(cands, d)
+		}
+	}
+	if len(cands) == 0 {
+		return ""
+	}
+	if len(cands) == 1 {
+		return cands[0]
+	}
+	// 有多个候选目录时，优先选择能真正读出语言状态（非残缺/未下完）的那个
+	for _, d := range cands {
+		if st, _ := readState(d); st == "EN" || st == "ZH" {
 			return d
 		}
 	}
-	return ""
+	return cands[0]
 }
 
 func saveCfg(p string) {
@@ -205,22 +270,34 @@ func explainPy(stderr string) string {
 	case strings.Contains(stderr, "xcrun") || strings.Contains(stderr, "developer tools") || strings.Contains(stderr, "CommandLineTools"):
 		return msgCLT
 	case strings.Contains(stderr, "AssertionError") || strings.Contains(stderr, "KeyError") || strings.Contains(stderr, "struct.error") || strings.Contains(stderr, "block "):
-		return "Content.ggpk 的格式认不出来（文件可能损坏、正在更新，或者游戏刚大改版）。可以先用官方启动器修复或更新游戏再试。原始错误：" + l
+		return "游戏资源包的格式认不出来（文件可能损坏、正在更新，或者游戏刚大改版）。可以先用官方启动器或 Steam 验证修复后再试。原始错误：" + l
 	}
-	return "读取 Content.ggpk 失败：" + l
+	return "读取游戏资源包失败：" + l
 }
 
 // readState 返回 ZH / EN；读不出来时返回 "?" 和原因。
-func readState(ggpk string) (string, string) {
+func readState(dir string) (string, string) {
 	root := toolsRoot()
 	if root == "" {
 		return "?", "找不到汉化工具（tools/ 和 lib/），请重新下载安装本软件。"
 	}
-	if f, err := os.Open(ggpk); err != nil {
+	mode := gameMode(dir)
+	var checkFile, stateArg string
+	switch mode {
+	case "standalone":
+		checkFile = filepath.Join(dir, "Content.ggpk")
+		stateArg = checkFile
+	case "steam":
+		checkFile = filepath.Join(dir, "Bundles2/_.index.bin")
+		stateArg = dir
+	default:
+		return "?", "找不到有效的游戏文件"
+	}
+	if f, err := os.Open(checkFile); err != nil {
 		if os.IsPermission(err) {
 			return "?", msgPerm
 		}
-		return "?", "打不开 Content.ggpk：" + err.Error()
+		return "?", "打不开游戏资源文件：" + err.Error()
 	} else {
 		f.Close()
 	}
@@ -228,7 +305,7 @@ func readState(ggpk string) (string, string) {
 		return "?", e
 	}
 	var se bytes.Buffer
-	c := exec.Command(python(), "-I", filepath.Join(root, "tools/state.py"), ggpk)
+	c := exec.Command(python(), "-I", filepath.Join(root, "tools/state.py"), stateArg)
 	c.Stderr = &se
 	out, err := c.Output()
 	if err != nil {
@@ -236,7 +313,7 @@ func readState(ggpk string) (string, string) {
 	}
 	st := strings.TrimSpace(string(out))
 	if st != "ZH" && st != "EN" {
-		return "?", "读取 Content.ggpk 得到意外结果：" + st
+		return "?", "读取游戏语言状态得到意外结果：" + st
 	}
 	return st, ""
 }
@@ -246,13 +323,18 @@ func (s *Svc) Info() Info {
 	p, busy := s.path, s.prog.Busy
 	s.mu.Unlock()
 	root := toolsRoot()
-	in := Info{Path: p, Valid: validGame(p), Running: gameRunning(), Busy: busy, ToolsOK: root != "", ToolsDir: root, State: "?", Version: version}
+	mode := gameMode(p)
+	in := Info{Path: p, Mode: mode, Valid: mode != "", Running: gameRunning(), Busy: busy, ToolsOK: root != "", ToolsDir: root, State: "?", Version: version}
 	if in.Valid {
-		in.HasOfficial = fileExists(filepath.Join(p, "Content.ggpk.official"))
-		in.HasV1 = fileExists(filepath.Join(p, "Content.ggpk.zh-v1"))
+		if mode == "steam" {
+			in.HasOfficial = fileExists(filepath.Join(p, steamBackupDir, "manifest.json"))
+		} else {
+			in.HasOfficial = fileExists(filepath.Join(p, "Content.ggpk.official"))
+			in.HasV1 = fileExists(filepath.Join(p, "Content.ggpk.zh-v1"))
+		}
 		s.mu.Lock()
 		if s.state == "" && !busy {
-			s.state, s.stateErr = readState(filepath.Join(p, "Content.ggpk"))
+			s.state, s.stateErr = readState(p)
 		}
 		in.State, in.StateErr = s.state, s.stateErr
 		s.mu.Unlock()
@@ -273,7 +355,7 @@ func (s *Svc) ChoosePath(ctx context.Context) (Info, error) {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 		Parent:    mygo.CallerWindow(ctx),
 		Title:     "选择流亡黯道2 游戏目录",
-		Message:   "请选择包含 Content.ggpk 和 Path of Exile 2.app 的文件夹",
+		Message:   "请选择官网版（含 Content.ggpk）或 Steam 版（含 Bundles2/_.index.bin 和 PathOfExileClient.app）的文件夹",
 		Directory: true,
 	})
 	if err != nil {
@@ -284,7 +366,7 @@ func (s *Svc) ChoosePath(ctx context.Context) (Info, error) {
 	}
 	p := paths[0]
 	if !validGame(p) {
-		return s.Info(), errors.New("这个文件夹里没有 Content.ggpk 和 Path of Exile 2.app")
+		return s.Info(), errors.New("这个文件夹里没有官网版（Content.ggpk + Path of Exile 2.app）或 Steam 版（Bundles2/_.index.bin + PathOfExileClient.app）")
 	}
 	saveCfg(p)
 	s.mu.Lock()
@@ -408,10 +490,75 @@ func (s *Svc) Localize() error {
 	return nil
 }
 
+type steamManifest struct {
+	HostBundle string   `json:"host_bundle"`
+	Files      []string `json:"files"`
+}
+
+func readSteamManifest(p string) (steamManifest, error) {
+	var m steamManifest
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return m, err
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return m, err
+	}
+	if len(m.Files) == 0 {
+		return m, errors.New("manifest.json 为空")
+	}
+	return m, nil
+}
+
+// copyFileAtomic 普通原子复制（兼容 APFS 和 exFAT 外接硬盘），用于 Steam 仅约 145 MB 的两个核心文件。
+func copyFileAtomic(src, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		if os.IsPermission(err) {
+			return errors.New(msgPerm)
+		}
+		return err
+	}
+	defer in.Close()
+	tmp := dst + ".poe2zh.tmp"
+	os.Remove(tmp)
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		if os.IsPermission(err) {
+			return errors.New(msgPerm)
+		}
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		os.Remove(tmp)
+		if strings.Contains(err.Error(), "no space left") {
+			return errors.New("磁盘空间不足（Steam 版至少要留 500 MB），清出空间后再试。")
+		}
+		return err
+	}
+	if err := out.Sync(); err != nil {
+		out.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
 func (s *Svc) localize(g string) error {
 	root := toolsRoot()
 	if root == "" {
 		return errors.New("找不到汉化工具（tools/ 和 lib/）")
+	}
+	if gameMode(g) == "steam" {
+		return s.localizeSteam(g, root)
 	}
 	ggpk, off, pt := filepath.Join(g, "Content.ggpk"), filepath.Join(g, "Content.ggpk.official"), filepath.Join(g, "Content.ggpk.patchtest")
 	s.say("检查运行环境……")
@@ -419,7 +566,7 @@ func (s *Svc) localize(g string) error {
 		return errors.New(e)
 	}
 	s.say("检查当前状态……")
-	st, why := readState(ggpk)
+	st, why := readState(g)
 	s.say("检查游戏版本……")
 	gv := s.gameVer(g, true)
 	switch st {
@@ -494,6 +641,169 @@ func (s *Svc) localize(g string) error {
 	return nil
 }
 
+func (s *Svc) localizeSteam(g, root string) error {
+	bakDir := filepath.Join(g, steamBackupDir)
+	bakManifest := filepath.Join(bakDir, "manifest.json")
+	staging := filepath.Join(g, steamStageDir)
+
+	s.say("检查运行环境（Steam 版）……")
+	if e := envProblem(true); e != "" {
+		return errors.New(e)
+	}
+	s.say("检查当前状态……")
+	st, why := readState(g)
+	s.say("检查 Steam 游戏版本……")
+	gv := s.gameVer(g, true)
+
+	sourceOverlay := ""
+	switch st {
+	case "EN":
+		if gv.Newer {
+			return fmt.Errorf("Steam 有待安装的游戏更新（本机 %s → 最新 %s）。请先在 Steam 完成更新后再汉化", gv.Local, gv.Server)
+		}
+		s.say("当前是英文原版，将在核对通过后自动备份原版索引与目标分包（约 145 MB，支持 APFS 与 exFAT）。")
+	case "ZH":
+		if !fileExists(bakManifest) {
+			return errors.New("当前已是繁中，但找不到英文原版备份 .poe2zh-official/manifest.json。请在 Steam 中「验证游戏文件的完整性」还原英文后再重新汉化")
+		}
+		if ov := officialVer(g); ov != "" && gv.Local != "" && ov != gv.Local {
+			return fmt.Errorf("Steam 游戏已更新到 %s，但英文原版备份还是 %s 版。请先在 Steam「验证游戏文件的完整性」后再重新汉化", gv.Local, ov)
+		}
+		if gv.Newer {
+			return fmt.Errorf("Steam 有待安装的游戏更新（本机 %s → 最新 %s）。请先点「还原英文」，在 Steam 更新完成后再回来汉化", gv.Local, gv.Server)
+		}
+		sourceOverlay = bakDir
+		s.say("当前已是繁中，将基于英文原版备份重新生成。")
+	default:
+		return errors.New(why)
+	}
+
+	s.say("在临时目录生成繁中补丁……（约 30～60 秒）")
+	os.RemoveAll(staging)
+	os.MkdirAll(filepath.Dir(logPath()), 0o755)
+	lf, err := os.Create(logPath())
+	if err != nil {
+		return err
+	}
+	defer lf.Close()
+	run := func(script string, args ...string) error {
+		c := exec.Command(python(), append([]string{"-I", filepath.Join(root, "tools", script)}, args...)...)
+		c.Stdout, c.Stderr = lf, lf
+		s.mu.Lock()
+		c.ExtraFiles = []*os.File{s.lockf}
+		s.mu.Unlock()
+		return c.Run()
+	}
+	fail := func(msg string) error {
+		os.RemoveAll(staging)
+		b, _ := os.ReadFile(logPath())
+		if e := explainPy(string(b)); e == msgCLT || e == msgPerm || strings.HasPrefix(e, "压缩库") {
+			msg = e
+		}
+		return &detailErr{msg + "。完整日志：" + logPath() + "（反馈问题时请附上）", tailLines(string(b), 6)}
+	}
+
+	patchArgs := []string{"--steam", g, staging}
+	verifyArgs := []string{"--steam", g, staging}
+	if sourceOverlay != "" {
+		patchArgs = append(patchArgs, sourceOverlay)
+		verifyArgs = append(verifyArgs, sourceOverlay)
+	}
+	if err := run("patch_tw.py", patchArgs...); err != nil {
+		return fail("打补丁失败（游戏可能大改版了，需要等汉化工具更新）")
+	}
+	s.say("核对补丁……")
+	if err := run("verify_tw.py", verifyArgs...); err != nil {
+		return fail("核对没通过，已放弃本次补丁")
+	}
+	if b, _ := os.ReadFile(logPath()); !strings.Contains(string(b), "OVERALL: PASS") {
+		return fail("核对没通过，已放弃本次补丁")
+	}
+
+	m, err := readSteamManifest(filepath.Join(staging, "manifest.json"))
+	if err != nil {
+		os.RemoveAll(staging)
+		return fmt.Errorf("读取补丁清单失败：%v", err)
+	}
+
+	if st == "EN" {
+		s.say("保存英文原版备份（仅备份改动的 2 个文件）……")
+		os.RemoveAll(bakDir)
+		for _, rel := range m.Files {
+			src := filepath.Join(g, filepath.FromSlash(rel))
+			dst := filepath.Join(bakDir, filepath.FromSlash(rel))
+			if err := copyFileAtomic(src, dst); err != nil {
+				os.RemoveAll(bakDir)
+				os.RemoveAll(staging)
+				return fmt.Errorf("备份英文原版失败：%v", err)
+			}
+		}
+		if err := copyFileAtomic(filepath.Join(staging, "manifest.json"), bakManifest); err != nil {
+			os.RemoveAll(bakDir)
+			os.RemoveAll(staging)
+			return fmt.Errorf("写入备份清单失败：%v", err)
+		}
+		if gv.Local != "" {
+			os.WriteFile(officialVerFile(g), []byte(gv.Local+"\n"), 0o644)
+		} else {
+			os.Remove(officialVerFile(g))
+		}
+	}
+
+	s.say("写入繁中文件到 Steam 目录……")
+	// 先写分包文件，最后替换 _.index.bin，避免中途异常导致索引指向未写入的数据
+	var indexRel string
+	for _, rel := range m.Files {
+		if strings.HasSuffix(strings.ToLower(rel), "_.index.bin") {
+			indexRel = rel
+			continue
+		}
+		if err := copyFileAtomic(filepath.Join(staging, filepath.FromSlash(rel)), filepath.Join(g, filepath.FromSlash(rel))); err != nil {
+			os.RemoveAll(staging)
+			return fmt.Errorf("写入 %s 失败：%v", rel, err)
+		}
+	}
+	if indexRel != "" {
+		if err := copyFileAtomic(filepath.Join(staging, filepath.FromSlash(indexRel)), filepath.Join(g, filepath.FromSlash(indexRel))); err != nil {
+			os.RemoveAll(staging)
+			return fmt.Errorf("写入 %s 失败：%v", indexRel, err)
+		}
+	}
+	os.RemoveAll(staging)
+	s.say("✅ 已切换为繁体中文（Steam 版）。可直接点「进入游戏」或在 Steam 中正常启动；Steam 更新游戏后重新点一次「一键汉化」即可。")
+	return nil
+}
+
+func (s *Svc) restoreSteam(g string) error {
+	bakDir := filepath.Join(g, steamBackupDir)
+	m, err := readSteamManifest(filepath.Join(bakDir, "manifest.json"))
+	if err != nil {
+		return errors.New("找不到英文原版备份 .poe2zh-official/manifest.json（也可以在 Steam 中右键游戏 → 属性 → 验证游戏文件的完整性来还原）")
+	}
+	for _, rel := range m.Files {
+		if !fileExists(filepath.Join(bakDir, filepath.FromSlash(rel))) {
+			return fmt.Errorf("备份文件不完整，缺少 %s（可在 Steam 验证游戏文件完整性来还原）", rel)
+		}
+	}
+	s.say("用英文原版备份还原 Steam 文件……")
+	// 先还原 _.index.bin，再还原分包文件
+	for _, rel := range m.Files {
+		if strings.HasSuffix(strings.ToLower(rel), "_.index.bin") {
+			if err := copyFileAtomic(filepath.Join(bakDir, filepath.FromSlash(rel)), filepath.Join(g, filepath.FromSlash(rel))); err != nil {
+				return fmt.Errorf("还原 %s 失败：%v", rel, err)
+			}
+		}
+	}
+	for _, rel := range m.Files {
+		if !strings.HasSuffix(strings.ToLower(rel), "_.index.bin") {
+			if err := copyFileAtomic(filepath.Join(bakDir, filepath.FromSlash(rel)), filepath.Join(g, filepath.FromSlash(rel))); err != nil {
+				return fmt.Errorf("还原 %s 失败：%v", rel, err)
+			}
+		}
+	}
+	return nil
+}
+
 func (s *Svc) Restore() error {
 	g, err := s.begin("还原英文")
 	if err != nil {
@@ -501,6 +811,13 @@ func (s *Svc) Restore() error {
 	}
 	go func() {
 		s.finish(func() error {
+			if gameMode(g) == "steam" {
+				if err := s.restoreSteam(g); err != nil {
+					return err
+				}
+				s.say("✅ 已还原为英文原版（Steam 版）。现在可以放心在 Steam 中更新或验证游戏文件。")
+				return nil
+			}
 			off := filepath.Join(g, "Content.ggpk.official")
 			if !fileExists(off) {
 				return errors.New("找不到英文原版副本 Content.ggpk.official")
@@ -538,7 +855,7 @@ func (s *Svc) RestoreV1() error {
 	return nil
 }
 
-// Launch 繁中状态下带 --nopatch 启动（跳过启动器还原），英文状态下正常启动。
+// Launch 官网版繁中状态带 --nopatch 启动，Steam 版直接通过 Steam 协议启动。
 func (s *Svc) Launch() (string, error) {
 	s.mu.Lock()
 	g, busy := s.path, s.prog.Busy
@@ -546,18 +863,28 @@ func (s *Svc) Launch() (string, error) {
 	if busy {
 		return "", errors.New("请等当前任务完成")
 	}
-	if !validGame(g) {
+	mode := gameMode(g)
+	if mode == "" {
 		return "", errors.New("还没有找到游戏目录")
 	}
 	if gameRunning() {
 		return "", errors.New("游戏已经在运行")
 	}
 	st := s.Refresh().State
+	if mode == "steam" {
+		if err := exec.Command("/usr/bin/open", "steam://rungameid/"+steamAppID).Start(); err != nil {
+			return "", err
+		}
+		if st == "ZH" {
+			return "已通过 Steam 启动繁中版（普通启动不会还原汉化；仅 Steam 更新游戏后需重新一键汉化）", nil
+		}
+		return "已通过 Steam 启动游戏（英文原版）", nil
+	}
 	var c *exec.Cmd
-	msg := "已啟動（英文原版，官方啟動器會正常更新）"
+	msg := "已启动（英文原版，官方启动器会正常更新）"
 	if st == "ZH" {
 		c = exec.Command(filepath.Join(g, appExe), "--nopatch")
-		msg = "已啟動繁中版：等啟動器顯示 Connecting… 時，直接點右下角 Launch 進入遊戲（不會還原漢化）"
+		msg = "已启动繁中版：等启动器显示 Connecting… 时，直接点右下角 Launch 进入游戏（不会还原汉化）"
 	} else {
 		c = exec.Command("/usr/bin/open", filepath.Join(g, "Path of Exile 2.app"))
 	}
@@ -641,12 +968,38 @@ func localGameVer(g string) string {
 	return ""
 }
 
-func officialVerFile(g string) string { return filepath.Join(g, "Content.ggpk.official.version") }
+func officialVerFile(g string) string {
+	if gameMode(g) == "steam" {
+		return filepath.Join(g, steamBackupDir, "version")
+	}
+	return filepath.Join(g, "Content.ggpk.official.version")
+}
 
 // officialVer 是英文原版副本对应的游戏版本（v1.0.3 起汉化时记录；旧副本没有记录则为 ""）。
 func officialVer(g string) string {
 	b, _ := os.ReadFile(officialVerFile(g))
 	return strings.TrimSpace(string(b))
+}
+
+var (
+	reAcfBuild  = regexp.MustCompile(`"buildid"\s+"(\d+)"`)
+	reAcfTarget = regexp.MustCompile(`"TargetBuildID"\s+"(\d+)"`)
+)
+
+// steamBuildVer 从 Steam 的 appmanifest_2694490.acf 读取本机 buildid 与待更新的 TargetBuildID。
+func steamBuildVer(g string) (local, target string) {
+	acf := filepath.Join(g, "../../appmanifest_"+steamAppID+".acf")
+	b, err := os.ReadFile(acf)
+	if err != nil {
+		return "", ""
+	}
+	if m := reAcfBuild.FindSubmatch(b); m != nil {
+		local = string(m[1])
+	}
+	if m := reAcfTarget.FindSubmatch(b); m != nil {
+		target = string(m[1])
+	}
+	return local, target
 }
 
 // GameVer 是本机游戏版本与官方最新版本的比较结果。
@@ -676,6 +1029,20 @@ func (s *Svc) serverVer(force bool) (string, error) {
 }
 
 func (s *Svc) gameVer(g string, force bool) GameVer {
+	if gameMode(g) == "steam" {
+		local, target := steamBuildVer(g)
+		r := GameVer{}
+		if local != "" {
+			r.Local = "Build " + local
+		}
+		if target != "" && target != "0" && target != local {
+			r.Server = "Build " + target
+			r.Newer = true
+		} else if local != "" {
+			r.Server = r.Local
+		}
+		return r
+	}
 	r := GameVer{Local: localGameVer(g)}
 	v, err := s.serverVer(force)
 	if err != nil {
@@ -698,15 +1065,33 @@ func (s *Svc) GameVersion(force bool) GameVer {
 	return s.gameVer(g, force)
 }
 
-// UpdateGame 为官方更新做准备：繁中状态先还原英文，然后打开官方启动器让它更新。
+// UpdateGame 为官方更新做准备：繁中状态先还原英文，然后打开官方启动器或 Steam 让它更新。
 func (s *Svc) UpdateGame() error {
-	g, err := s.begin("更新遊戲")
+	g, err := s.begin("更新游戏")
 	if err != nil {
 		return err
 	}
 	go func() {
 		s.finish(func() error {
-			st, why := readState(filepath.Join(g, "Content.ggpk"))
+			mode := gameMode(g)
+			st, why := readState(g)
+			if mode == "steam" {
+				switch st {
+				case "ZH":
+					if err := s.restoreSteam(g); err != nil {
+						return err
+					}
+				case "EN":
+				default:
+					return errors.New(why)
+				}
+				s.say("打开 Steam 下载页面……")
+				if err := exec.Command("/usr/bin/open", "steam://open/downloads").Run(); err != nil {
+					return fmt.Errorf("打不开 Steam：%v", err)
+				}
+				s.say("✅ 已打开 Steam。请在 Steam 更新完成后，回来点「一键汉化」。")
+				return nil
+			}
 			switch st {
 			case "ZH":
 				off := filepath.Join(g, "Content.ggpk.official")
@@ -725,99 +1110,11 @@ func (s *Svc) UpdateGame() error {
 			if err := exec.Command("/usr/bin/open", filepath.Join(g, "Path of Exile 2.app")).Run(); err != nil {
 				return fmt.Errorf("打不开官方启动器：%v", err)
 			}
-			s.say("✅ 官方启动器已打开，它会自动下载更新。下载完成后先完全退出启动器（Cmd+Q），再回来点「一鍵漢化」。")
+			s.say("✅ 官方启动器已打开，它会自动下载更新。下载完成后先完全退出启动器（Cmd+Q），再回来点「一键汉化」。")
 			return nil
 		}(), "")
 	}()
 	return nil
-}
-
-// Update 是 GitHub 最新 Release 的信息。
-type Update struct {
-	Current string `json:"current"`
-	Latest  string `json:"latest"`
-	Newer   bool   `json:"newer"`
-	Title   string `json:"title"`
-	Notes   string `json:"notes"`
-	Date    string `json:"date"`
-	URL     string `json:"url"` // Release 页面
-	DMG     string `json:"dmg"` // DMG 直链
-}
-
-// verParts 把 "v1.2.3" 解析成 [1 2 3]。
-func verParts(v string) []int {
-	var out []int
-	for _, p := range strings.Split(strings.TrimPrefix(strings.TrimSpace(v), "v"), ".") {
-		n, _ := strconv.Atoi(strings.TrimFunc(p, func(r rune) bool { return r < '0' || r > '9' }))
-		out = append(out, n)
-	}
-	return out
-}
-
-func newerThan(a, b string) bool {
-	x, y := verParts(a), verParts(b)
-	for i := 0; i < len(x) || i < len(y); i++ {
-		var m, n int
-		if i < len(x) {
-			m = x[i]
-		}
-		if i < len(y) {
-			n = y[i]
-		}
-		if m != n {
-			return m > n
-		}
-	}
-	return false
-}
-
-// CheckUpdate 读取 GitHub 上最新的 Release，和当前版本比较。只发一个匿名请求，不上传任何信息。
-func (s *Svc) CheckUpdate() (Update, error) {
-	u := Update{Current: version}
-	req, _ := http.NewRequest("GET", "https://api.github.com/repos/"+repo+"/releases/latest", nil)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "poe2zh-helper")
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
-	if err != nil {
-		return u, errors.New("连不上 GitHub，请检查网络后再试")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return u, fmt.Errorf("GitHub 返回 %d，请稍后再试", resp.StatusCode)
-	}
-	var r struct {
-		TagName     string `json:"tag_name"`
-		Name        string `json:"name"`
-		Body        string `json:"body"`
-		HTMLURL     string `json:"html_url"`
-		PublishedAt string `json:"published_at"`
-		Assets      []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
-		return u, errors.New("读不懂 GitHub 返回的内容")
-	}
-	u.Latest, u.Title, u.Notes, u.URL = strings.TrimPrefix(r.TagName, "v"), r.Name, r.Body, r.HTMLURL
-	if len(r.PublishedAt) >= 10 {
-		u.Date = r.PublishedAt[:10]
-	}
-	for _, a := range r.Assets {
-		if strings.HasSuffix(strings.ToLower(a.Name), ".dmg") {
-			u.DMG = a.URL
-		}
-	}
-	u.Newer = version != "dev" && newerThan(u.Latest, version)
-	return u, nil
-}
-
-// OpenURL 用默认浏览器打开本项目在 GitHub 上的链接（只允许本仓库）。
-func (s *Svc) OpenURL(u string) error {
-	if !strings.HasPrefix(u, "https://github.com/"+repo+"/") {
-		return errors.New("不允许打开这个链接")
-	}
-	return exec.Command("/usr/bin/open", u).Start()
 }
 
 func main() {
@@ -826,7 +1123,7 @@ func main() {
 	web, _ := fs.Sub(webFS, "web")
 	mygo.SetFrontend(web)
 	mygo.App.WhenReady(func() {
-		win := mygo.NewWindow(mygo.WindowOptions{Title: "流亡黯道2 繁中助手", URL: "/", Width: 580, Height: 940})
+		win := mygo.NewWindow(mygo.WindowOptions{Title: "流放之路 2 汉化助手", URL: "/", Width: 480, Height: 600})
 		if out := os.Getenv("POE2ZH_SNAPSHOT"); out != "" { // 自检：逐个界面状态截图后退出（只改界面，不调用任何操作）
 			go func() {
 				time.Sleep(8 * time.Second)

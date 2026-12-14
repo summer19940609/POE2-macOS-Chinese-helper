@@ -1,456 +1,806 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>流亡黯道2 繁中助手</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>流放之路 2 汉化助手</title>
 <style>
-  @font-face { font-family: "Fontin SC"; src: url(fonts/fontin-smallcaps.ttf); }
-  @font-face { font-family: "Fontin"; src: url(fonts/fontin-bold.ttf); font-weight: 700; }
-  @font-face { font-family: "Fontin"; src: url(fonts/fontin-italic.ttf); font-style: italic; }
-  @font-face { font-family: "PoeTitle"; src: url(fonts/hkyt.ttf); }
-  @font-face { font-family: "PoeMincho"; src: url(fonts/fzfwzhuziaoldmincho-d.ttf); }
   :root {
-    color-scheme: dark;
-    --gold:#e3c07a; --text:#d8cfc0; --dim:#8a7f70; --normal:#c8c8c8; --magic:#8888ff; --rare:#ffff77; --unique:#af6025; --gem:#1ba29b; --currency:#aa9e82; --foil:#82ad6a;
-    --ok:#8fd16f; --bad:#e0603c;
-    --zh: "PoeMincho", "Songti TC", serif;
+    color-scheme: light dark;
+    --bg: #f6f4ef;
+    --surface: #ffffff;
+    --surface-sub: #faf9f6;
+    --border: #e5dfd5;
+    --border-strong: #cfc6b8;
+    --ink: #221e1a;
+    --ink-2: #5e564c;
+    --ink-3: #8c8377;
+    --accent: #d96b27;
+    --accent-hover: #c35b1b;
+    --accent-soft: #fdf3eb;
+    --accent-line: #f0c9ad;
+    --jade: #157347;
+    --jade-soft: #eaf7f0;
+    --jade-hover: #dcf1e5;
+    --jade-line: #a9dec1;
+    --blue: #2563eb;
+    --blue-soft: #eff6ff;
+    --blue-line: #bfdbfe;
+    --red: #c53030;
+    --red-soft: #fef2f2;
+    --red-line: #fecaca;
+    --shadow: 0 1px 2px rgba(34, 30, 26, .04), 0 8px 24px -8px rgba(34, 30, 26, .07);
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1e1c1a;
+      --surface: #282522;
+      --surface-sub: #22201d;
+      --border: #3a3530;
+      --border-strong: #504941;
+      --ink: #f3efe9;
+      --ink-2: #b8afa3;
+      --ink-3: #887f74;
+      --accent: #e07b39;
+      --accent-hover: #ea8c4e;
+      --accent-soft: rgba(224, 123, 57, .16);
+      --accent-line: rgba(224, 123, 57, .38);
+      --jade: #5ad494;
+      --jade-soft: rgba(90, 212, 148, .14);
+      --jade-hover: rgba(90, 212, 148, .22);
+      --jade-line: rgba(90, 212, 148, .35);
+      --blue: #7eb0ff;
+      --blue-soft: rgba(126, 176, 255, .14);
+      --blue-line: rgba(126, 176, 255, .34);
+      --red: #ff8585;
+      --red-soft: rgba(255, 133, 133, .14);
+      --red-line: rgba(255, 133, 133, .36);
+      --shadow: 0 2px 12px rgba(0, 0, 0, .24);
+    }
+  }
+
   * { box-sizing: border-box; }
-  html, body { margin:0; height:100%; overflow:hidden; }
-  body { color: var(--text); font: 14px/1.55 "Fontin SC", var(--zh); background:#000; user-select:none; }
+  button:focus { outline: none; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 13.5px/1.55 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    overflow: auto;
+  }
 
-  /* ── 轮播背景（游戏加载画面）── */
-  #bg { position:fixed; inset:0; z-index:0; }
-  #bg div { position:absolute; inset:-4%; background-size:cover; background-position:center; opacity:0; transition: opacity 2.4s ease; animation: kb 26s ease-in-out infinite alternate; }
-  #bg div.on { opacity:1; }
-  @keyframes kb { from { transform: scale(1) translate(0,0); } to { transform: scale(1.12) translate(-2%, 1.5%); } }
-  #vignette { position:fixed; inset:0; z-index:1; pointer-events:none;
-    background: radial-gradient(ellipse 75% 65% at 50% 42%, rgba(0,0,0,.15), rgba(0,0,0,.78) 72%, #000 100%),
-                linear-gradient(rgba(0,0,0,.1), rgba(0,0,0,.55)); }
-  #fx { position:fixed; inset:0; width:100%; height:100%; z-index:2; pointer-events:none; }
-  #app { position:relative; z-index:3; height:100%; overflow:auto; padding: 14px 24px 14px; display:flex; flex-direction:column; align-items:center; }
-  #app > * { width:100%; flex:none; }
-  #app > .logo { width: 240px; }
+  #app {
+    max-width: 480px;
+    height: 100%;
+    min-height: 500px;
+    margin: 0 auto;
+    padding: 14px 18px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
 
-  /* ── Logo ── */
-  .logo { display:block; width: 250px; margin: 0 auto -16px; filter: drop-shadow(0 0 22px rgba(255,40,10,.45)); animation: glow 4s ease-in-out infinite; }
-  @keyframes glow { 50% { filter: drop-shadow(0 0 38px rgba(255,70,20,.8)) brightness(1.08); } }
-  .tagline { text-align:center; font-family:"Fontin SC"; letter-spacing: 4px; color: var(--gold); font-size: 12.5px; text-shadow: 0 0 8px #000, 0 0 2px #000; margin-bottom: 10px; }
-  .tagline b { font-family: var(--zh); font-weight: normal; letter-spacing: 6px; }
+  /* ── 顶部栏 ── */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 2px;
+  }
+  .brand-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand-title h1 {
+    margin: 0;
+    font-size: 16.5px;
+    font-weight: 650;
+    letter-spacing: .2px;
+  }
+  .ver-tag {
+    font: 500 11px/1 var(--mono);
+    color: var(--ink-3);
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .icon-btn {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-2);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font: 600 13px/1 var(--sans);
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .icon-btn:hover { background: var(--surface-sub); color: var(--ink); border-color: var(--border-strong); }
+  .icon-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #bUpd.has::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--red);
+  }
 
-  /* ── 一体化面板（物品说明框样式）── */
-  .panel { width: 100%; max-width: 500px; margin: 0 auto 10px; background: rgba(4,3,2,.86); border: 1px solid #4a3b26;
-    box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgba(255,210,140,.06), inset 0 0 40px rgba(0,0,0,.8), 0 14px 40px rgba(0,0,0,.8); }
-  .hdr { display:flex; height: 44px; }
-  .hdr i { flex:none; width: calc(44px * 104 / 119); background-size: 100% 100%; }
-  .hdr span { flex:1; min-width:0; background-size: auto 100%; background-repeat: repeat-x; background-position: center; display:flex; align-items:center; justify-content:center; font-family: "PoeTitle", var(--zh); font-size: 19px; letter-spacing: 4px; text-shadow: 0 0 6px #000; white-space:nowrap; }
-  .hdr.unique span { color: var(--unique); } .hdr.rare span { color: var(--rare); } .hdr.gem span { color: var(--gem); } .hdr.currency span { color: var(--currency); } .hdr.magic span { color: var(--magic); }
-  .hdr.unique i.l { background-image:url(img/ui/itemsheaderuniqueleft.png); } .hdr.unique span { background-image:url(img/ui/itemsheaderuniquemiddle.png); } .hdr.unique i.r { background-image:url(img/ui/itemsheaderuniqueright.png); }
-  .hdr.rare i.l { background-image:url(img/ui/itemsheaderrareleft.png); } .hdr.rare span { background-image:url(img/ui/itemsheaderraremiddle.png); } .hdr.rare i.r { background-image:url(img/ui/itemsheaderrareright.png); }
-  .hdr.currency i.l { background-image:url(img/ui/itemsheadercurrencyleft.png); } .hdr.currency span { background-image:url(img/ui/itemsheadercurrencymiddle.png); } .hdr.currency i.r { background-image:url(img/ui/itemsheadercurrencyright.png); }
-  .hdr.magic i.l { background-image:url(img/ui/itemsheadermagicleft.png); } .hdr.magic span { background-image:url(img/ui/itemsheadermagicmiddle.png); } .hdr.magic i.r { background-image:url(img/ui/itemsheadermagicright.png); }
-  .sec { padding: 12px 22px; text-align:center; }
-  .sep { height: 6px; margin: 0 auto; width: 88%; background: url(img/ui/itemsseparatorunique.png) center / 100% 100% no-repeat; opacity: .9; }
-  .lbl { font-family: "PoeTitle", var(--zh); color:#7f7f7f; font-size: 13px; letter-spacing: 3px; margin-bottom: 4px; }
-  .path { font: 12px ui-monospace, Menlo, monospace; color: var(--normal); word-break: break-all; min-height: 18px; }
-  .flavour { color: var(--unique); font-family: "Fontin", var(--zh); font-style: italic; font-size: 13px; margin-top: 6px; }
-  .state { font-family: "PoeTitle", var(--zh); font-size: 26px; letter-spacing: 8px; line-height: 1; }
-  .state.zh { color:#fff4d8; text-shadow: 0 0 10px #ff9a3c, 0 0 26px #ff5a1c; }
-  .state.en { color: var(--normal); text-shadow: 0 0 10px #6a7aff; }
-  .state.unk { color: var(--bad); }
-  .running { color: var(--bad); font-size: 12px; min-height: 0; }
-  .stateRow { display:flex; align-items:center; justify-content:center; gap: 14px; }
-  .bigorb { width: 56px; height: 56px; filter: drop-shadow(0 0 12px rgba(255,170,60,.7)); animation: bob 3s ease-in-out infinite; }
-  @keyframes bob { 50% { transform: translateY(-5px) rotate(4deg); } }
+  /* ── 状态卡片 ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .status-body {
+    padding: 16px 16px 14px;
+  }
+  .status-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .eyebrow {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+  .pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    background: var(--surface-sub);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .pill.steam { color: var(--blue); background: var(--blue-soft); border-color: var(--blue-line); }
+  .pill.standalone { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+  .pill.run { color: var(--red); background: var(--red-soft); border-color: var(--red-line); }
 
-  /* ── 游戏原版按钮（两端按原图比例，不变形）── */
-  .btn { --h: 50px; position:relative; display:flex; height: var(--h); border:0; padding:0; background:none; cursor:pointer; font: inherit; color: #f1e2c2; width:100%; filter: drop-shadow(0 3px 6px rgba(0,0,0,.7)); }
-  .btn i { flex:none; width: calc(var(--h) * 51 / 78); background-size: 100% 100%; }
-  .btn span { flex:1; min-width:0; background-size: auto 100%; background-repeat: repeat-x; background-position: center; display:flex; align-items:center; justify-content:center; gap: 8px; font-family: "PoeTitle", var(--zh); font-size: 18px; letter-spacing: 3px; text-shadow: 0 0 6px #000, 0 0 2px #000; white-space:nowrap; }
-  .btn img { width: 32px; height: 32px; filter: drop-shadow(0 0 6px rgba(255,200,120,.6)); transition: transform .25s; }
-  .btn:hover:not(:disabled) img { transform: scale(1.18) rotate(-8deg); }
-  .btn:hover:not(:disabled) { filter: drop-shadow(0 0 14px rgba(255,170,70,.55)); }
-  .btn:disabled { filter: grayscale(.8) brightness(.55); cursor: default; }
-  .btn.orange i.l { background-image:url(img/ui/buttonorangenormalleft.png); } .btn.orange span { background-image:url(img/ui/buttonorangenormalmiddle.png); } .btn.orange i.r { background-image:url(img/ui/buttonorangenormalright.png); }
-  .btn.orange:hover:not(:disabled) i.l { background-image:url(img/ui/buttonorangehoverleft.png); } .btn.orange:hover:not(:disabled) span { background-image:url(img/ui/buttonorangehovermiddle.png); } .btn.orange:hover:not(:disabled) i.r { background-image:url(img/ui/buttonorangehoverright.png); }
-  .btn.orange:active:not(:disabled) i.l { background-image:url(img/ui/buttonorangepressedleft.png); } .btn.orange:active:not(:disabled) span { background-image:url(img/ui/buttonorangepressedmiddle.png); } .btn.orange:active:not(:disabled) i.r { background-image:url(img/ui/buttonorangepressedright.png); }
-  .btn.red i.l { background-image:url(img/ui/buttonrednormalleft.png); } .btn.red span { background-image:url(img/ui/buttonrednormalmiddle.png); } .btn.red i.r { background-image:url(img/ui/buttonrednormalright.png); }
-  .btn.red:hover:not(:disabled) i.l { background-image:url(img/ui/buttonredhoverleft.png); } .btn.red:hover:not(:disabled) span { background-image:url(img/ui/buttonredhovermiddle.png); } .btn.red:hover:not(:disabled) i.r { background-image:url(img/ui/buttonredhoverright.png); }
-  .btn.red:active:not(:disabled) i.l { background-image:url(img/ui/buttonredpressedleft.png); } .btn.red:active:not(:disabled) span { background-image:url(img/ui/buttonredpressedmiddle.png); } .btn.red:active:not(:disabled) i.r { background-image:url(img/ui/buttonredpressedright.png); }
-  .btn.generic i.l { background-image:url(img/ui/buttongenericnormalleft.png); } .btn.generic span { background-image:url(img/ui/buttongenericnormalmiddle.png); } .btn.generic i.r { background-image:url(img/ui/buttongenericnormalright.png); }
-  .btn.generic:hover:not(:disabled) i.l { background-image:url(img/ui/buttongenerichoverleft.png); } .btn.generic:hover:not(:disabled) span { background-image:url(img/ui/buttongenerichovermiddle.png); } .btn.generic:hover:not(:disabled) i.r { background-image:url(img/ui/buttongenerichoverright.png); }
-  .btn.generic:active:not(:disabled) i.l { background-image:url(img/ui/buttongenericpressedleft.png); } .btn.generic:active:not(:disabled) span { background-image:url(img/ui/buttongenericpressedmiddle.png); } .btn.generic:active:not(:disabled) i.r { background-image:url(img/ui/buttongenericpressedright.png); }
-  .btn.green i.l { background-image:url(img/ui/buttongreennormalleft.png); } .btn.green span { background-image:url(img/ui/buttongreennormalmiddle.png); } .btn.green i.r { background-image:url(img/ui/buttongreennormalright.png); }
-  .btn.green:hover:not(:disabled) i.l { background-image:url(img/ui/buttongreenhoverleft.png); } .btn.green:hover:not(:disabled) span { background-image:url(img/ui/buttongreenhovermiddle.png); } .btn.green:hover:not(:disabled) i.r { background-image:url(img/ui/buttongreenhoverright.png); }
-  .btn.green:active:not(:disabled) i.l { background-image:url(img/ui/buttongreenpressedleft.png); } .btn.green:active:not(:disabled) span { background-image:url(img/ui/buttongreenpressedmiddle.png); } .btn.green:active:not(:disabled) i.r { background-image:url(img/ui/buttongreenpressedright.png); }
-  .btn.big { --h: 62px; } .btn.big span { font-size: 23px; letter-spacing: 9px; color: #fff3dc; text-shadow: 0 0 10px #ff4a1a, 0 0 3px #000; }
-  .btn.big img { width: 42px; height: 42px; }
-  .btn.sm { --h: 32px; width: 150px; } .btn.sm span { font-size: 13px; letter-spacing: 2px; }
-  .grid { display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .grid .full { grid-column: 1/-1; }
-  .row { display:flex; justify-content:center; gap: 10px; margin-top: 8px; }
+  .state-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .state-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+  .state-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: currentColor;
+    flex: none;
+  }
+  .state-badge.zh { color: var(--jade); }
+  .state-badge.en { color: var(--blue); }
+  .state-badge.unk { color: var(--red); }
 
-  /* ── 右上角工具按钮 ── */
-  #tools { position:fixed; top: 10px; right: 12px; z-index: 6; display:flex; gap: 6px; }
-  #tools button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid #6a5434; background: radial-gradient(#2a1f12, #0a0704); color: var(--gold); font: 15px/1 var(--zh); cursor:pointer; box-shadow: 0 0 0 1px #000, 0 2px 6px rgba(0,0,0,.8); display:flex; align-items:center; justify-content:center; padding:0; }
-  #tools button:hover { border-color: var(--gold); box-shadow: 0 0 10px rgba(227,192,122,.5); }
-  #tools button.off { color: #5a5248; text-decoration: line-through; }
-  #tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .gamever {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--ink-3);
+    min-height: 17px;
+  }
+  .gamever.new {
+    color: var(--red);
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 
-  /* ── 说明弹窗 ── */
-  #help, #upd, #gupd { position:fixed; inset:0; z-index: 20; background: rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding: 20px; }
-  #help.on, #upd.on, #gupd.on { display:flex; }
-  #help .panel, #upd .panel, #gupd .panel { margin: 0; max-height: 100%; display:flex; flex-direction:column; }
-  #help .txt, #upd .txt, #gupd .txt { overflow:auto; padding: 12px 24px 6px; text-align:left; font-size: 13px; line-height: 1.7; color: var(--text); user-select:text; }
-  #help h3, #upd h3, #gupd h3 { margin: 10px 0 2px; font: 15px "PoeTitle", var(--zh); color: var(--gold); letter-spacing: 2px; text-align:center; }
-  #help p, #help li, #upd p, #upd li, #gupd p, #gupd li { margin: 4px 0; } #help ul, #upd ul, #gupd ul { margin: 4px 0; padding-left: 20px; }
-  #help .warn { color: #e8a080; }
-  #help code, #upd code, #gupd code { font: 12px ui-monospace, Menlo, monospace; color: #fff; }
-  #help .row, #upd .row, #gupd .row { padding: 8px 0 14px; margin: 0; gap: 8px; }
-  #upd { z-index: 21; } #gupd { z-index: 22; }
-  #upd .panel, #gupd .panel { width: 100%; max-width: 500px; }
-  #gupd b { color: #fff; font-weight: normal; } #gupd .ver b { color: var(--bad); }
-  #gupd .row { flex-wrap: wrap; }
-  .gamever { font-size: 12px; color: var(--dim); margin-top: 4px; min-height: 18px; }
-  .gamever.new { color: var(--bad); cursor: pointer; text-decoration: underline dotted; }
-  #upd .ver, #gupd .ver { text-align:center; color: var(--dim); font-size: 12px; margin: 2px 0 6px; }
-  #upd .ver b { color: var(--foil); font-weight: normal; }
-  #upd b { color: #fff; font-weight: normal; }
-  #bUpd { position: relative; }
-  #bUpd.has::after { content:""; position:absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 6px var(--bad); }
-  .tagline .v { color: var(--dim); }
-  #log { font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; text-align:center; min-height: 40px; max-height: 130px; overflow:auto; color: var(--dim); }
-  #log .ok { color: var(--ok); } #log .bad { color: var(--bad); }
-  .spin { display:inline-block; width:12px; height:12px; border:2px solid var(--gem); border-right-color: transparent; border-radius:50%; animation: r .8s linear infinite; margin-right:8px; }
+  .dir-strip {
+    padding: 10px 16px;
+    background: var(--surface-sub);
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .path {
+    font: 11.5px/1.4 var(--mono);
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+    user-select: text;
+  }
+  .dir-btns {
+    display: flex;
+    gap: 6px;
+    flex: none;
+  }
+
+  /* ── 按钮（明亮清爽、无黑块、无复杂图标）── */
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .action-row {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 9px;
+  }
+  .btn {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    font: 600 14px/1 var(--sans);
+    height: 42px;
+    padding: 0 14px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background .15s, border-color .15s, opacity .15s, transform .08s;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-sub); border-color: var(--border-strong); }
+  .btn:active:not(:disabled) { transform: scale(.99); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+  .btn.primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .btn.launch {
+    height: 44px;
+    background: var(--jade-soft);
+    border-color: var(--jade-line);
+    color: var(--jade);
+  }
+  .btn.launch:hover:not(:disabled) {
+    background: var(--jade-hover);
+    border-color: var(--jade);
+  }
+
+  .btn.xs {
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  .btn.sm {
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 8px;
+    font-size: 12.5px;
+  }
+
+  .sub-row { display: flex; justify-content: center; }
+
+  /* ── 日志 ── */
+  .log-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 11px 14px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 96px;
+    overflow: hidden;
+  }
+  .log-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .log-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .spin {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--accent);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: r .8s linear infinite;
+  }
   @keyframes r { to { transform: rotate(360deg); } }
-  .bar { height: 6px; margin: 4px 0 8px; background: #0b1514; border: 1px solid #1d3b38; overflow:hidden; display:none; }
-  .bar.on { display:block; }
-  .bar div { height:100%; width:40%; background: linear-gradient(90deg, transparent, #1ba29b, #b8fff6, #1ba29b, transparent); animation: slide 1.4s linear infinite; }
+
+  .bar {
+    height: 3px;
+    border-radius: 999px;
+    margin: 0 0 8px;
+    background: var(--border);
+    overflow: hidden;
+    display: none;
+  }
+  .bar.on { display: block; }
+  .bar div {
+    height: 100%;
+    width: 40%;
+    border-radius: 999px;
+    background: var(--accent);
+    animation: slide 1.15s ease-in-out infinite;
+  }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
-  /* ── 通货陈列 ── */
-  .stash { display:flex; flex-wrap:wrap; justify-content:center; gap: 1px; margin: 2px 0 0; }
-  .stash img { width: 28px; height: 28px; animation: bob 3s ease-in-out infinite; filter: drop-shadow(0 0 5px rgba(0,0,0,.9)); cursor: help; transition: filter .2s; }
-  .stash img:hover { filter: drop-shadow(0 0 10px #ffd27a) brightness(1.3); }
-  .foot { text-align:center; color: #8d8270; font-size: 11px; text-shadow: 0 0 4px #000; }
+  #log {
+    font: 12px/1.6 var(--mono);
+    background: var(--surface-sub);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 9px 11px;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--ink-2);
+    user-select: text;
+  }
+  #log .ok { color: var(--jade); font-weight: 600; }
+  #log .bad { color: var(--red); font-weight: 600; }
 
-  /* ── 掉落特效 ── */
-  .drop { position:fixed; z-index:9; pointer-events:none; text-align:center; animation: fall 1s cubic-bezier(.2,.9,.3,1.2) both; }
-  .drop img { width: 46px; display:block; margin: 0 auto; filter: drop-shadow(0 0 12px #ffcf70); }
-  .drop b { display:inline-block; margin-top: 2px; padding: 1px 8px; font: 13px "PoeTitle", var(--zh); color:#fff; background: rgba(150,20,0,.9); border: 2px solid #ffd27a; box-shadow: 0 0 14px #ff8a2a; white-space:nowrap; }
-  .beam { position:fixed; z-index:8; width: 14px; margin-left: -7px; bottom: 0; pointer-events:none; background: linear-gradient(transparent, rgba(255,200,90,.85) 70%, #fff); filter: blur(3px); animation: beam 3.5s ease-out both; }
-  @keyframes fall { from { transform: translateY(-160px) scale(.4) rotate(-30deg); opacity:0; } to { transform: none; opacity:1; } }
-  @keyframes beam { from { opacity:0; transform: scaleY(0); transform-origin: bottom; } 15% { opacity:1; transform: scaleY(1); } to { opacity:0; } }
-  .tip { position:fixed; z-index:10; pointer-events:none; padding: 3px 10px; background: rgba(0,0,0,.92); border: 1px solid #5c4a32; color: var(--currency); font: 13px "PoeTitle", var(--zh); display:none; }
+  .foot {
+    flex: none;
+    text-align: center;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+
+  /* ── 原生 Modal Dialog ── */
+  dialog {
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 22px 54px rgba(24, 20, 15, .18);
+    width: min(404px, calc(100vw - 36px));
+    max-height: calc(100vh - 44px);
+    overflow: hidden;
+  }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog:modal { overscroll-behavior: contain; }
+  dialog::backdrop {
+    background: rgba(24, 20, 15, .34);
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  .dlg-head { padding: 18px 20px 8px; }
+  .dlg-head h1 { margin: 0; font-size: 15.5px; font-weight: 700; letter-spacing: .1px; }
+  .dlg-body {
+    padding: 4px 20px 14px;
+    overflow: auto;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink-2);
+    user-select: text;
+  }
+  #help .dlg-head { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  #help .dlg-body { padding-top: 12px; }
+  #help .dlg-foot { padding-top: 12px; border-top: 1px solid var(--border); }
+  .dlg-body h3 { margin: 12px 0 4px; font-size: 13px; font-weight: 700; color: var(--accent); }
+  .dlg-body h3:first-child { margin-top: 2px; }
+  .dlg-body p, .dlg-body li { margin: 4px 0; }
+  .dlg-body ul { margin: 4px 0; padding-left: 18px; }
+  .dlg-body b { color: var(--ink); }
+  .dlg-body .warn { color: var(--red); }
+  .dlg-body code {
+    font: 11.5px var(--mono);
+    color: var(--ink);
+    background: var(--surface-sub);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+  .dlg-ver { font-size: 12px; color: var(--ink-3); margin-bottom: 8px; }
+  .dlg-ver b { color: var(--accent); }
+  #gupd .dlg-ver b { color: var(--red); }
+  .dlg-foot {
+    padding: 4px 20px 18px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .upd-prog {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface-sub);
+    border: 1px solid var(--border);
+  }
+  .upd-prog-track {
+    height: 5px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+    margin-bottom: 7px;
+  }
+  .upd-prog-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width .18s ease;
+  }
+  .upd-prog-fill.indet {
+    width: 40%;
+    animation: slide 1.15s ease-in-out infinite;
+  }
+  .upd-prog-text {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .upd-prog-text.bad { color: var(--red); font-weight: 500; }
 </style>
 </head>
 <body>
-<div id="bg"></div><div id="vignette"></div><canvas id="fx"></canvas>
-<div id="tools">
-  <button id="bMusic" title="背景音樂"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
-  <button id="bSfx" title="按鍵音效"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
-  <button id="bUpd" title="檢查更新"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
-  <button id="bHelp" title="說明">?</button>
-</div>
 <div id="app">
-  <img class="logo" src="img/logo.png" alt="">
-  <div class="tagline"><b>繁中助手</b> · MAC · 1:1 PC 繁體<span class="v" id="ver"></span></div>
-
-  <div class="panel">
-    <div class="hdr unique" id="stateHdr"><i class="l"></i><span>流亡黯道2 · 繁中助手</span><i class="r"></i></div>
-
-    <div class="sec">
-      <div class="lbl">遊戲目錄</div>
-      <div class="path" id="path">識別中……</div>
-      <div class="row">
-        <button class="btn sm generic" id="choose"><i class="l"></i><span>手動選擇</span><i class="r"></i></button>
-        <button class="btn sm generic" id="open"><i class="l"></i><span>打開資料夾</span><i class="r"></i></button>
-      </div>
+  <header class="topbar">
+    <div class="brand-title">
+      <h1>流放之路 2 汉化助手</h1>
+      <span class="ver-tag" id="ver">v1.0.6</span>
     </div>
-    <div class="sep" id="sep1"></div>
+    <div class="toolbar">
+      <button type="button" class="icon-btn" id="refresh" title="重新检测" aria-label="重新检测">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      </button>
+      <button type="button" class="icon-btn" id="bUpd" title="检查更新" aria-label="检查更新">
+        <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      </button>
+      <button type="button" class="icon-btn" id="bHelp" title="说明" aria-label="说明">?</button>
+    </div>
+  </header>
 
-    <div class="sec">
-      <div class="lbl">當前語言</div>
-      <div class="stateRow"><img class="bigorb" id="orb" src="img/orb/divine.png" alt=""><div class="state" id="state">…</div></div>
-      <div class="running" id="running"></div>
+  <section class="card">
+    <div class="status-body">
+      <div class="status-top">
+        <span class="eyebrow">当前语言</span>
+        <div class="pills">
+          <span class="pill" id="modePill" style="display:none"></span>
+          <span class="pill run" id="running" style="display:none">运行中</span>
+        </div>
+      </div>
+      <div class="state-line">
+        <div class="state-badge" id="state"><span class="state-dot"></span><span id="stateText">识别中…</span></div>
+      </div>
       <div class="gamever" id="gamever"></div>
-      <div class="flavour">「瓦爾克拉斯的流亡者啊，以你熟悉的文字，踏上這條黯道。」</div>
-      <div class="row"><button class="btn sm generic" id="refresh"><i class="l"></i><span>重新檢查</span><i class="r"></i></button></div>
     </div>
-    <div class="sep" id="sep2"></div>
-
-    <div class="sec">
-      <div class="grid">
-        <button class="btn orange" id="zh"><i class="l"></i><span><img src="img/orb/exalted.png" alt="">一鍵漢化</span><i class="r"></i></button>
-        <button class="btn generic" id="en"><i class="l"></i><span><img src="img/orb/chaos.png" alt="">還原英文</span><i class="r"></i></button>
-        <button class="btn red big full" id="launch"><i class="l"></i><span><img src="img/orb/portal.png" alt=""><em id="launchText" style="font-style:normal">進入遊戲</em></span><i class="r"></i></button>
+    <div class="dir-strip">
+      <div class="path" id="path">正在识别游戏目录…</div>
+      <div class="dir-btns">
+        <button type="button" class="btn xs" id="choose">更改</button>
+        <button type="button" class="btn xs" id="open">打开</button>
       </div>
-      <div class="row" id="v1row" style="display:none"><button class="btn sm green" id="v1" style="width:230px"><i class="l"></i><span>切回上一版繁中（備用）</span><i class="r"></i></button></div>
     </div>
-    <div class="sep" id="sep3"></div>
+  </section>
 
-    <div class="sec">
-      <div class="lbl" id="task">日誌</div>
-      <div class="bar" id="bar"><div></div></div>
-      <div id="log">就緒。</div>
+  <section class="actions">
+    <div class="action-row">
+      <button type="button" class="btn primary" id="zh">一键汉化</button>
+      <button type="button" class="btn" id="en">还原英文</button>
     </div>
-    <div class="sep" id="sep4"></div>
+    <button type="button" class="btn launch" id="launch"><span id="launchText">进入游戏</span></button>
+    <div class="sub-row" id="v1row" style="display:none">
+      <button type="button" class="btn xs" id="v1">切回上一版繁中（备用）</button>
+    </div>
+  </section>
 
-    <div class="sec" style="padding-top:8px;padding-bottom:10px">
-      <div class="stash" id="stash"></div>
-      <div class="foot">官方啟動器會還原漢化，請用本軟體「進入遊戲」；遊戲更新後再點一次「一鍵漢化」。</div>
+  <section class="log-card">
+    <div class="log-head">
+      <div class="log-title" id="task">运行日志</div>
     </div>
-  </div>
+    <div class="bar" id="bar"><div></div></div>
+    <div id="log">就绪。</div>
+  </section>
+
+  <div class="foot" id="foot">Steam 版支持外接硬盘且可直接启动；官网版请通过本助手启动。</div>
 </div>
 
-<div id="help">
-  <div class="panel">
-    <div class="hdr currency"><i class="l"></i><span>說明 · 原理 · 免責</span><i class="r"></i></div>
-    <div class="txt">
-      <h3>這個軟體做什麼</h3>
-      <p>把 Mac 版《流亡黯道2》（GGG 官方獨立版）的介面與內容文字換成 PC 繁體中文版的 1:1 譯文，並提供一鍵還原英文、一鍵啟動遊戲。</p>
-      <h3>原理</h3>
-      <ul>
-        <li>遊戲所有文字都存在 <code>Content.ggpk</code> 資源包裡。Mac 版與 PC 版是同一套資料，只是 Mac 版沒有開放繁中選項。</li>
-        <li>「一鍵漢化」會先把英文原版 <code>ggpk</code> 以 APFS 克隆另存為 <code>Content.ggpk.official</code>（幾乎不佔空間），再在一份測試副本上把文字表換成繁中、修正字型與標點，核對全部通過後才替換正式檔案；任何一步失敗都不會動到原檔。</li>
-        <li>官方啟動器在更新時會把 <code>ggpk</code> 還原成英文，所以繁中狀態下請用本軟體「進入遊戲」（會略過啟動器的更新檢查）。</li>
-        <li>「還原英文」直接用 <code>.official</code> 副本覆蓋回去。遊戲更新後：先還原英文 → 用官方啟動器更新 → 再點一次「一鍵漢化」。官方有新版本時本軟體會提示，並可一鍵完成前兩步。</li>
-        <li>本軟體只在啟動時（或點右上角 ⟳）向 GitHub 查詢本軟體有沒有新版本，並像官方啟動器一樣向官方補丁伺服器查詢最新遊戲版本號；不上傳、不收集任何資料；不修改遊戲程式本身，只改動本機的資源包。</li>
-      </ul>
-      <h3>遊戲玩一陣子就閃退？</h3>
-      <ul>
-        <li>這是 Mac 版官方客戶端的問題，英文原版也會發生，與漢化無關：收到某些世界／交易頻道訊息時，客戶端解析失敗直接閃退（崩潰報告裡是 <code>Network::DeserialisationFailure</code>）。</li>
-        <li>暫時的解決辦法：在聊天框輸入 <code>/dnd</code> 開啟勿擾模式，並到「選項 → 介面 → 聊天」取消勾選「顯示世界頻道」和「顯示交易頻道」。公會頻道和私聊不受影響。</li>
-        <li>實測：關閉前每 20～40 分鐘閃退一次，關閉後連續掛機近 2 小時都沒有閃退。等官方修好後再打開即可。</li>
-      </ul>
-      <h3>免責聲明</h3>
-      <p class="warn">本軟體為玩家個人製作的非官方工具，與 Grinding Gear Games（GGG）及其代理商無任何關聯，也未經其認可。</p>
-      <ul class="warn">
-        <li>修改遊戲檔案可能違反遊戲服務條款，使用者須自行判斷並承擔一切風險，包括但不限於帳號處分、遊戲異常、資料損失。</li>
-        <li>本軟體按「現狀」提供，不作任何明示或暗示的保證；作者不對因使用或無法使用本軟體所造成的任何直接或間接損失負責。</li>
-        <li>介面中的美術、字型、音效與譯文均取自使用者本機已安裝的遊戲檔案，版權歸 GGG 及原權利人所有，僅供個人使用，請勿散布或商用。</li>
-        <li>使用本軟體即表示你已閱讀並同意以上條款；如不同意，請點「還原英文」並刪除本軟體。</li>
-      </ul>
-    </div>
-    <div class="row"><button class="btn sm orange" id="helpClose"><i class="l"></i><span>我知道了</span><i class="r"></i></button></div>
+<dialog id="help" closedby="any" aria-labelledby="helpTitle">
+  <div class="dlg-head"><h1 id="helpTitle">使用说明 · 原理 · 免责声明</h1></div>
+  <div class="dlg-body">
+    <h3>这个软件做什么</h3>
+    <p>把 Mac 版《流放之路 2》（同时支持 <b>Steam 版</b> 和 <b>GGG 官网独立版</b>）的界面与文本切换为 PC 官方繁体中文 1:1 译文，支持一键汉化、一键还原英文和一键启动。</p>
+    <h3>工作原理</h3>
+    <ul>
+      <li><b>Steam 版</b>：只备份并替换 <code>Bundles2/_.index.bin</code> 和单个目标分包（约 145 MB 备份，<b>同时兼容 APFS 与 exFAT 外接硬盘</b>），全部核对通过后才原子写入；平时启动不会还原，仅在 Steam 更新或验证完整性后重新点一次「一键汉化」即可。</li>
+      <li><b>官网独立版</b>：通过 APFS 克隆备份 <code>Content.ggpk.official</code>，在测试副本打补丁并核对通过后替换；繁中状态下请用本助手「进入游戏」。</li>
+      <li>任何一步核对失败都不会修改原游戏文件，随时可以一键还原。</li>
+    </ul>
+    <h3>游戏玩一会儿闪退？</h3>
+    <ul>
+      <li>这是 Mac 官方客户端的已知问题（<code>Network::DeserialisationFailure</code>），与汉化无关。</li>
+      <li>临时解法：聊天框输入 <code>/dnd</code> 开启勿扰，并在「选项 → 界面 → 聊天」关闭世界频道和交易频道。</li>
+    </ul>
+    <h3>免责声明</h3>
+    <p class="warn">本软件为玩家制作的非官方工具，与 Grinding Gear Games（GGG）无任何关联。</p>
+    <ul class="warn">
+      <li>修改本地游戏资源包可能违反游戏服务条款，请自行判断并承担风险（建议不要用于公开直播）。</li>
+      <li>本软件按「现状」提供，不对使用过程中可能产生的任何损失负责。</li>
+    </ul>
   </div>
-</div>
-<div id="upd">
-  <div class="panel">
-    <div class="hdr unique" id="updHdr"><i class="l"></i><span id="updTitle">發現新版本</span><i class="r"></i></div>
-    <div class="txt"><div class="ver" id="updVer"></div><div id="updNotes"></div></div>
-    <div class="row">
-      <button class="btn sm orange" id="updGo"><i class="l"></i><span>下載更新</span><i class="r"></i></button>
-      <button class="btn sm generic" id="updSkip"><i class="l"></i><span>略過此版本</span><i class="r"></i></button>
-      <button class="btn sm generic" id="updClose"><i class="l"></i><span>稍後</span><i class="r"></i></button>
+  <form method="dialog" class="dlg-foot">
+    <button type="submit" class="btn primary sm" autofocus>我知道了</button>
+  </form>
+</dialog>
+
+<dialog id="upd" closedby="any" aria-labelledby="updTitle">
+  <div class="dlg-head"><h1 id="updTitle">检查更新</h1></div>
+  <div class="dlg-body">
+    <div class="dlg-ver" id="updVer"></div>
+    <div id="updNotes"></div>
+    <div class="upd-prog" id="updProg" style="display:none">
+      <div class="upd-prog-track"><div class="upd-prog-fill" id="updProgFill"></div></div>
+      <div class="upd-prog-text" id="updProgText">准备更新…</div>
     </div>
   </div>
-</div>
-<div id="gupd">
-  <div class="panel">
-    <div class="hdr rare"><i class="l"></i><span>遊戲有更新</span><i class="r"></i></div>
-    <div class="txt">
-      <div class="ver" id="gupdVer"></div>
-      <p>官方發布了新的遊戲版本。繁中狀態下用本軟體進入遊戲會略過官方更新，<b>舊版客戶端連上新版伺服器容易出錯或崩潰</b>，建議先更新：</p>
-      <ul>
-        <li>點下方「<b>還原英文並更新</b>」：自動還原英文、打開官方啟動器下載更新。</li>
-        <li>下載完成後，<b>完全退出啟動器（Cmd+Q）</b>，回到本軟體點「<b>一鍵漢化</b>」。</li>
-      </ul>
-    </div>
-    <div class="row">
-      <button class="btn sm orange" id="gupdGo" style="width:180px"><i class="l"></i><span>還原英文並更新</span><i class="r"></i></button>
-      <button class="btn sm generic" id="gupdAnyway"><i class="l"></i><span>仍然進入遊戲</span><i class="r"></i></button>
-      <button class="btn sm generic" id="gupdClose"><i class="l"></i><span>稍後</span><i class="r"></i></button>
-    </div>
+  <div class="dlg-foot">
+    <button type="button" class="btn sm" id="updSkip">忽略此版本</button>
+    <button type="button" class="btn sm" id="updManual">手动下载</button>
+    <button type="button" class="btn sm" id="updClose">稍后</button>
+    <button type="button" class="btn primary sm" id="updGo">立即更新并重启</button>
   </div>
-</div>
-<div class="tip" id="tip"></div>
+</dialog>
+
+<dialog id="gupd" closedby="any" aria-labelledby="gupdTitle">
+  <div class="dlg-head"><h1 id="gupdTitle">检测到游戏更新</h1></div>
+  <div class="dlg-body">
+    <div class="dlg-ver" id="gupdVer"></div>
+    <p>检测到新的游戏版本，建议先还原英文并更新游戏，避免版本不一致导致报错：</p>
+    <ul>
+      <li>点击「<b>还原英文并更新</b>」：自动还原英文并打开 Steam / 官方启动器。</li>
+      <li>更新完成后退出游戏与启动器，再回来点击「<b>一键汉化</b>」。</li>
+    </ul>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="btn sm" id="gupdClose">稍后</button>
+    <button type="button" class="btn sm" id="gupdAnyway">仍然进入游戏</button>
+    <button type="button" class="btn primary sm" id="gupdGo">还原英文并更新</button>
+  </div>
+</dialog>
 
 <script>
 const $ = (id) => document.getElementById(id);
-const DEMO = !window.mygo; window.__still = true;
+const DEMO = !window.mygo;
 
-/* 音效与背景音乐（取自本机游戏文件）*/
-const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch { return d; } },
-                set(k, v) { try { localStorage.setItem(k, v ? "1" : "0"); } catch {} } };
-let sfxOn = store.get("sfx", true), musicOn = store.get("music", true);
-const MUSIC_VOL = 0.35;
-const music = new Audio("snd/music.m4a"); music.loop = true; music.volume = MUSIC_VOL;
-const SND = {}; ["click", "hover", "accept", "complete", "fail", "drop", "travel"].forEach((n) => { SND[n] = new Audio(`snd/${n}.m4a`); SND[n].preload = "auto"; });
-const VOL = { click: .6, hover: .18, accept: .6, complete: .7, fail: .6, drop: .45, travel: .6 };
-let lastSfx = {};
-function sfx(n) {
-  if (!sfxOn || !SND[n]) return;
-  const now = performance.now(); if (now - (lastSfx[n] || 0) < 60) return; lastSfx[n] = now;
-  const a = SND[n].cloneNode(); a.volume = VOL[n]; a.play().catch(() => {});
-}
-function syncMusic() { if (musicOn) music.play().catch(() => {}); else music.pause(); }
-// 游戏启动后：音乐和音效开关都切到关闭并记住，之后不自动恢复，需手动打开
-function muteForGame() {
-  if (!musicOn && !sfxOn) return;
-  musicOn = sfxOn = false; store.set("music", false); store.set("sfx", false); paintToggles(); syncMusic();
-}
-function paintToggles() { $("bMusic").classList.toggle("off", !musicOn); $("bSfx").classList.toggle("off", !sfxOn); }
-$("bMusic").onclick = () => { musicOn = !musicOn; store.set("music", musicOn); paintToggles(); syncMusic(); };
-$("bSfx").onclick = () => { sfxOn = !sfxOn; store.set("sfx", sfxOn); paintToggles(); sfx("click"); };
-paintToggles(); syncMusic();
-addEventListener("pointerdown", function first() { removeEventListener("pointerdown", first); if (musicOn && music.paused) syncMusic(); });
-document.addEventListener("mouseover", (e) => { const b = e.target.closest && e.target.closest("button"); if (b && !b.disabled && !b.contains(e.relatedTarget)) sfx("hover"); });
-document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b && !b.disabled) sfx("click"); }, true);
-
-/* 说明 */
-$("bHelp").onclick = () => $("help").classList.add("on");
-$("helpClose").onclick = () => $("help").classList.remove("on");
-$("help").onclick = (e) => { if (e.target.id === "help") $("help").classList.remove("on"); };
-try { if (!localStorage.getItem("seenHelp")) { $("help").classList.add("on"); localStorage.setItem("seenHelp", "1"); } } catch {}
-
-/* 背景轮播 */
-const BGS = ["atziriloadingscreen", "act2dreadnaught", "townfire", "act3sacrifice", "divinity", "act4sailing", "chaostempletrial", "fallenstar"];
-BGS.forEach((n, i) => { const d = document.createElement("div"); d.style.backgroundImage = `url(img/bg/${n}.jpg)`; d.style.animationDelay = (-i * 5) + "s"; if (!i) d.className = "on"; $("bg").appendChild(d); });
-let bgi = 0; setInterval(() => { const ds = $("bg").children; ds[bgi].className = ""; bgi = (bgi + 1) % ds.length; ds[bgi].className = "on"; }, 8000);
-
-/* 通货陈列 */
-const ORBS = [["exalted","崇高石"],["divine","神聖石"],["chaos","混沌石"],["mirror","卡蘭德的魔鏡"],["regal","富豪石"],["alch","點金石"],["vaal","瓦爾寶珠"],["annul","無效石"],["fracturing","破裂石"],["transmute","蛻變石"],["augment","增幅石"],["chance","機會石"],["gcp","寶石匠的稜鏡"],["wisdom","知識卷軸"],["portal","傳送卷軸"]];
-ORBS.forEach(([f, n], i) => {
-  const im = new Image(); im.src = `img/orb/${f}.png`; im.style.animationDelay = (i * -0.37) + "s";
-  im.onmouseenter = (e) => { const t = $("tip"); t.textContent = n; t.style.display = "block"; };
-  im.onmousemove = (e) => { const t = $("tip"); t.style.left = e.clientX + 12 + "px"; t.style.top = e.clientY - 28 + "px"; };
-  im.onmouseleave = () => $("tip").style.display = "none";
-  im.onclick = (e) => drop(e.clientX, e.clientY - 40, f, n);
-  $("stash").appendChild(im);
-});
-
-/* 火星粒子 */
-const cv = $("fx"), cx = cv.getContext("2d"); let P = [];
-function resize() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
-resize(); addEventListener("resize", resize);
-function spawn() { return { x: Math.random() * cv.width, y: cv.height + 10, vx: (Math.random() - .5) * .6, vy: -(0.6 + Math.random() * 1.6), r: (0.6 + Math.random() * 2) * devicePixelRatio, life: 1, h: 18 + Math.random() * 25 }; }
-(function tick() {
-  if (P.length < 70) P.push(spawn());
-  cx.clearRect(0, 0, cv.width, cv.height); cx.globalCompositeOperation = "lighter";
-  for (const p of P) {
-    p.x += p.vx + Math.sin(p.y / 60) * .4; p.y += p.vy * devicePixelRatio; p.life -= 0.0035;
-    const g = cx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
-    g.addColorStop(0, `hsla(${p.h},100%,70%,${p.life})`); g.addColorStop(1, "hsla(20,100%,50%,0)");
-    cx.fillStyle = g; cx.beginPath(); cx.arc(p.x, p.y, p.r * 4, 0, 7); cx.fill();
+if (!("closedBy" in HTMLDialogElement.prototype)) {
+  const outside = (e, d) => {
+    const r = d.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
+  for (const d of document.querySelectorAll('dialog[closedby="any"]')) {
+    let downOut = false;
+    d.addEventListener("pointerdown", (e) => { downOut = outside(e, d); });
+    d.addEventListener("pointerup", (e) => { if (downOut && outside(e, d) && !(d.id === "upd" && updBusy)) d.close(); });
   }
-  P = P.filter((p) => p.life > 0 && p.y > -20);
-  requestAnimationFrame(tick);
-})();
-
-/* 掉落特效 */
-function drop(x, y, f, name) {
-  const b = document.createElement("div"); b.className = "beam"; b.style.left = x + "px"; b.style.height = (innerHeight - y) + "px"; document.body.appendChild(b);
-  const d = document.createElement("div"); d.className = "drop"; d.style.left = (x - 60) + "px"; d.style.top = y + "px"; d.style.width = "120px";
-  d.innerHTML = `<img src="img/orb/${f}.png"><b>${name}</b>`; document.body.appendChild(d);
-  sfx("drop");
-  setTimeout(() => { b.remove(); d.style.transition = "opacity .8s"; d.style.opacity = 0; setTimeout(() => d.remove(), 900); }, 3200);
-}
-function celebrate() {
-  const picks = [["divine","神聖石"],["exalted","崇高石"],["mirror","卡蘭德的魔鏡"],["chaos","混沌石"],["exalted","崇高石"]];
-  picks.forEach(([f, n], i) => setTimeout(() => drop(70 + Math.random() * (innerWidth - 140), 120 + Math.random() * (innerHeight - 320), f, n), i * 260));
 }
 
-/* 状态渲染 */
-let info = {}, polling = false;
+function openDlg(d) {
+  if (!d.open) {
+    d.showModal();
+    requestAnimationFrame(() => {
+      if (document.activeElement && d.contains(document.activeElement)) document.activeElement.blur();
+    });
+  }
+}
+function closeDlg(d) { if (d.open) d.close(); }
+
+$("bHelp").onclick = () => openDlg($("help"));
+$("help").addEventListener("close", () => {
+  if (pendingUpd) { pendingUpd = false; openDlg($("upd")); }
+});
+try {
+  if (!localStorage.getItem("seenHelp")) {
+    openDlg($("help"));
+    localStorage.setItem("seenHelp", "1");
+  }
+} catch {}
+
+let info = {}, polling = false, lastWhy = "";
 function setLog(lines) {
   $("log").innerHTML = "";
-  for (const l of lines) { const d = document.createElement("div"); d.textContent = l; if (l.startsWith("✅")) d.className = "ok"; if (l.startsWith("❌")) d.className = "bad"; $("log").appendChild(d); }
+  for (const l of lines) {
+    const d = document.createElement("div");
+    d.textContent = l;
+    if (l.startsWith("✅")) d.className = "ok";
+    if (l.startsWith("❌")) d.className = "bad";
+    $("log").appendChild(d);
+  }
   $("log").scrollTop = 1e9;
 }
-function setHdr(el, kind) { el.className = "hdr " + kind; }
+
 function render(i) {
   info = i;
-  $("path").textContent = i.valid ? i.path : "沒有找到遊戲目錄，請點「手動選擇」";
-  const st = $("state");
-  if (!i.valid) { st.textContent = "—"; st.className = "state unk"; $("orb").src = "img/orb/annul.png"; setHdr($("stateHdr"), "magic"); }
-  else if (i.state === "ZH") { st.textContent = "繁體中文"; st.className = "state zh"; $("orb").src = "img/orb/divine.png"; setHdr($("stateHdr"), "unique"); }
-  else if (i.state === "EN") { st.textContent = "English"; st.className = "state en"; $("orb").src = "img/orb/transmute.png"; setHdr($("stateHdr"), "magic"); }
-  else { st.textContent = "無法識別"; st.className = "state unk"; $("orb").src = "img/orb/annul.png"; setHdr($("stateHdr"), "magic"); }
-  const sepImg = `url(img/ui/itemsseparator${i.state === "ZH" ? "unique" : "magic"}.png)`;
-  document.querySelectorAll(".sep").forEach((e) => e.style.backgroundImage = sepImg);
-  $("running").textContent = i.running ? "遊戲正在執行中" : "";
-  if (i.running && !window.__noPoll) muteForGame();
+  const pathText = i.valid ? i.path : "未找到游戏目录，请点击「更改」";
+  $("path").textContent = pathText;
+  $("path").title = pathText;
+
+  const mp = $("modePill");
+  if (i.valid && i.mode === "steam") { mp.textContent = "Steam 版"; mp.className = "pill steam"; mp.style.display = ""; }
+  else if (i.valid && i.mode === "standalone") { mp.textContent = "官网独立版"; mp.className = "pill standalone"; mp.style.display = ""; }
+  else { mp.style.display = "none"; }
+
+  const st = $("state"), stText = $("stateText");
+  if (!i.valid) { stText.textContent = "未识别目录"; st.className = "state-badge unk"; }
+  else if (i.state === "ZH") { stText.textContent = "繁体中文"; st.className = "state-badge zh"; }
+  else if (i.state === "EN") { stText.textContent = "英文原版"; st.className = "state-badge en"; }
+  else { stText.textContent = "无法识别"; st.className = "state-badge unk"; }
+
+  $("running").style.display = i.running ? "" : "none";
   const lock = i.busy || !i.valid || i.running || !i.toolsOK;
   $("zh").disabled = lock;
   $("en").disabled = lock || !i.hasOfficial || i.state === "EN";
-  $("v1").disabled = lock || !i.hasV1; $("v1row").style.display = i.hasV1 ? "" : "none";
+  $("v1").disabled = lock || !i.hasV1;
+  $("v1row").style.display = i.hasV1 ? "" : "none";
   $("launch").disabled = i.busy || !i.valid || i.running;
-  $("launchText").textContent = i.state === "ZH" ? "進入遊戲" : "進入遊戲 · EN";
+  $("launchText").textContent = i.state === "ZH" ? "进入游戏（繁体中文）" : "进入游戏（英文原版）";
   $("open").disabled = !i.valid;
-  if (!i.toolsOK) setLog(["❌ 找不到漢化工具（tools/ 與 lib/），請重新安裝本軟體。"]);
-  if (i.version) $("ver").textContent = " · v" + i.version;
-  // 读不出语言状态时，把具体原因显示在日志里（只在原因变化时更新，不覆盖任务日志）
+  if (!i.toolsOK) setLog(["❌ 找不到汉化工具（tools/ 与 lib/），请重新安装本软件。"]);
+  if (i.version) $("ver").textContent = "v" + i.version;
+
   const why = i.valid && i.state === "?" && !i.busy ? (i.stateErr || "") : "";
-  if (why !== lastWhy) { lastWhy = why; if (why && !polling) setLog(["❌ " + why]); }
+  if (why !== lastWhy) {
+    lastWhy = why;
+    if (why && !polling) setLog(["❌ " + why]);
+  }
 }
-let lastWhy = "";
+
 function busyUI(on, title) {
   $("bar").className = on ? "bar on" : "bar";
   $("task").innerHTML = on ? '<span class="spin"></span>' + title : title;
-  if (on) music.volume = 0.12; else music.volume = MUSIC_VOL;
 }
-async function refresh(force) { if (DEMO) return; try { render(await mygo.call(force ? "Svc.Refresh" : "Svc.Info")); } catch (e) { setLog(["❌ " + e.message]); } }
+
+async function refresh(force) {
+  if (DEMO) return;
+  try { render(await mygo.call(force ? "Svc.Refresh" : "Svc.Info")); }
+  catch (e) { setLog(["❌ " + e.message]); }
+}
+
 async function poll() {
-  if (polling) return; polling = true;
-  busyUI(true, "進行中…");
+  if (polling) return;
+  polling = true;
+  busyUI(true, "处理中…");
   let ok = false, task = "";
   for (;;) {
     const p = await mygo.call("Svc.GetProgress");
-    setLog(p.lines); busyUI(true, p.task + " · 進行中…");
+    setLog(p.lines);
+    busyUI(true, p.task + " · 进行中…");
     if (!p.busy) { ok = !!p.ok; task = p.task; break; }
     await new Promise((r) => setTimeout(r, 500));
   }
-  busyUI(false, task + (ok ? " · 完成" : " · 失敗"));
-  if (ok) { sfx("complete"); celebrate(); } else sfx("fail");
-  // 任务结束后立刻解除按钮锁定；后端已记下成功后的语言状态，普通查询即可拿到，不必强制重读 ggpk
-  polling = false; render({ ...info, busy: false }); await refresh(false); checkGame(false);
+  busyUI(false, task + (ok ? " · 完成" : " · 失败"));
+  polling = false;
+  render({ ...info, busy: false });
+  await refresh(false);
+  checkGame(false);
 }
+
 async function act(method, confirmText) {
   if (confirmText && !confirm(confirmText)) return;
-  sfx("accept");
-  try { await mygo.call(method); render({ ...info, busy: true }); poll(); } catch (e) { setLog(["❌ " + e.message]); }
+  try { await mygo.call(method); render({ ...info, busy: true }); poll(); }
+  catch (e) { setLog(["❌ " + e.message]); }
 }
+
 $("zh").onclick = () => act("Svc.Localize");
-$("en").onclick = () => act("Svc.Restore", "用英文原版副本覆蓋目前的 Content.ggpk？");
-$("v1").onclick = () => act("Svc.RestoreV1", "用上一版繁中覆蓋目前的 Content.ggpk？");
+$("en").onclick = () => act("Svc.Restore", info.mode === "steam" ? "确定用英文原版备份还原 Steam 游戏文件吗？" : "确定用英文原版副本覆盖当前的 Content.ggpk 吗？");
+$("v1").onclick = () => act("Svc.RestoreV1", "确定用上一版繁中覆盖当前的 Content.ggpk 吗？");
 $("refresh").onclick = async () => { await refresh(true); checkGame(true); };
 $("open").onclick = () => mygo.call("Svc.OpenFolder");
-$("choose").onclick = async () => { try { render(await mygo.call("Svc.ChoosePath")); } catch (e) { setLog(["❌ " + e.message]); } };
-async function doLaunch() { try { setLog([await mygo.call("Svc.Launch")]); muteForGame(); drop(innerWidth / 2, innerHeight / 2 - 40, "portal", "傳送門已開啟"); setTimeout(() => refresh(false), 3000); } catch (e) { setLog(["❌ " + e.message]); } }
+$("choose").onclick = async () => {
+  try { render(await mygo.call("Svc.ChoosePath")); checkGame(true); }
+  catch (e) { setLog(["❌ " + e.message]); }
+};
+
+async function doLaunch() {
+  try {
+    setLog([await mygo.call("Svc.Launch")]);
+    setTimeout(() => refresh(false), 3000);
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+  }
+}
+
 $("launch").onclick = async () => {
-  // 繁中状态会略过官方更新，所以先查一次官方有没有新版本
-  if (info.state === "ZH") { const g = await checkGame(true); if (g && g.newer) { showGupd(g, true); return; } }
+  if (info.state === "ZH") {
+    const g = await checkGame(true);
+    if (g && g.newer) { showGupd(g, true); return; }
+  }
   doLaunch();
 };
 
-/* 游戏版本：本机（官方启动器最后一次更新到的版本）对比官方补丁服务器上的最新版本 */
 let gv = null;
 function paintGame(g) {
-  gv = g; const el = $("gamever");
+  gv = g;
+  const el = $("gamever");
   el.className = "gamever" + (g && g.newer ? " new" : "");
-  if (!g || (!g.local && !g.server)) { el.textContent = g && g.err ? "遊戲版本：" + g.err : ""; return; }
-  if (g.newer) el.textContent = `遊戲有更新：本機 ${g.local} → 最新 ${g.server}（點此查看）`;
-  else if (g.server && g.local) el.textContent = `遊戲版本 ${g.local} · 已是最新`;
-  else el.textContent = `遊戲版本 ${g.local || "未知"}` + (g.err ? ` · ${g.err}` : g.server ? ` · 最新 ${g.server}` : "");
+  if (!g || (!g.local && !g.server)) {
+    el.textContent = g && g.err ? "游戏版本：" + g.err : "";
+    return;
+  }
+  if (g.newer) el.textContent = `有可用更新：本机 ${g.local} → 最新 ${g.server}（点击查看）`;
+  else if (g.server && g.local) el.textContent = `游戏版本 ${g.local} · 已是最新`;
+  else el.textContent = `游戏版本 ${g.local || "未知"}` + (g.err ? ` · ${g.err}` : g.server ? ` · 最新 ${g.server}` : "");
 }
 async function checkGame(force) {
   if (DEMO || !info.valid) return null;
-  try { const g = await mygo.call("Svc.GameVersion", !!force); paintGame(g); return g; } catch { return null; }
+  try { const g = await mygo.call("Svc.GameVersion", !!force); paintGame(g); return g; }
+  catch { return null; }
 }
 function showGupd(g, fromLaunch) {
-  $("gupdVer").innerHTML = ""; $("gupdVer").append(`本機 ${g.local}  →  最新 `); const b = document.createElement("b"); b.textContent = g.server; $("gupdVer").appendChild(b);
+  $("gupdVer").innerHTML = "";
+  $("gupdVer").append(`本机 ${g.local} → 最新 `);
+  const b = document.createElement("b");
+  b.textContent = g.server;
+  $("gupdVer").appendChild(b);
   $("gupdAnyway").style.display = fromLaunch ? "" : "none";
   $("gupdGo").disabled = !!(info.busy || info.running);
-  $("gupd").classList.add("on");
+  openDlg($("gupd"));
 }
 $("gamever").onclick = () => { if (gv && gv.newer) showGupd(gv, false); };
-$("gupdGo").onclick = () => { $("gupd").classList.remove("on"); act("Svc.UpdateGame"); };
-$("gupdAnyway").onclick = () => { $("gupd").classList.remove("on"); doLaunch(); };
-$("gupdClose").onclick = () => $("gupd").classList.remove("on");
-$("gupd").onclick = (e) => { if (e.target.id === "gupd") $("gupd").classList.remove("on"); };
+$("gupdGo").onclick = () => { closeDlg($("gupd")); act("Svc.UpdateGame"); };
+$("gupdAnyway").onclick = () => { closeDlg($("gupd")); doLaunch(); };
+$("gupdClose").onclick = () => closeDlg($("gupd"));
 
-/* 检查更新：每次启动读取 GitHub 最新 Release，有新版本就弹窗显示更新内容 */
 function mdInline(parent, text) {
   for (const t of text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/)) {
     if (!t) continue;
@@ -462,8 +812,9 @@ function mdInline(parent, text) {
     parent.appendChild(el);
   }
 }
-function md(el, src) {  // 极简 Markdown：标题、列表、段落、粗体、代码；全部用 textContent，不插入 HTML
-  el.innerHTML = ""; let ul = null;
+function md(el, src) {
+  el.innerHTML = "";
+  let ul = null;
   for (let line of String(src || "").replace(/\r/g, "").split("\n")) {
     line = line.trimEnd();
     const h = line.match(/^#{1,6}\s+(.*)/), li = line.match(/^\s*[-*]\s+(.*)/);
@@ -473,60 +824,147 @@ function md(el, src) {  // 极简 Markdown：标题、列表、段落、粗体�
     else { ul = null; const e = document.createElement("p"); mdInline(e, line); el.appendChild(e); }
   }
 }
-let upd = null, pendingUpd = false;
+let upd = null, pendingUpd = false, updBusy = false;
+
+$("upd").addEventListener("cancel", (e) => { if (updBusy) e.preventDefault(); });
+
+function setUpdProgress(show, pct, text, isErr, indet) {
+  $("updProg").style.display = show ? "" : "none";
+  const fill = $("updProgFill");
+  fill.className = "upd-prog-fill" + (indet ? " indet" : "");
+  fill.style.width = indet ? "" : Math.max(0, Math.min(100, pct || 0)) + "%";
+  const t = $("updProgText");
+  t.textContent = text || "";
+  t.className = "upd-prog-text" + (isErr ? " bad" : "");
+}
+
+function setUpdButtonsBusy(busy) {
+  updBusy = busy;
+  $("upd").setAttribute("closedby", busy ? "none" : "any");
+  for (const id of ["updSkip", "updManual", "updClose", "updGo"]) $(id).disabled = busy;
+}
+
 function showUpd(u, err) {
   upd = u;
-  const newer = u && u.newer;
-  $("updTitle").textContent = err ? "檢查更新失敗" : newer ? `發現新版本 v${u.latest}` : "已是最新版本";
-  setHdr($("updHdr"), newer ? "unique" : err ? "magic" : "currency");
+  const newer = !!(u && u.newer);
+  const noRel = !!(u && u.noRelease);
+  const canSelf = !!(u && u.canSelfUpdate);
+  setUpdProgress(false);
+  setUpdButtonsBusy(false);
+
+  $("updTitle").textContent = err ? "检查更新失败" : newer ? `发现新版本 v${u.latest}` : "已是最新版本";
   $("updVer").innerHTML = "";
-  if (u && u.current) $("updVer").textContent = newer ? `目前 v${u.current}  →  最新 ` : `目前 v${u.current}`;
-  if (newer) { const b = document.createElement("b"); b.textContent = `v${u.latest}` + (u.date ? `（${u.date}）` : ""); $("updVer").appendChild(b); }
+  if (u && u.current) {
+    $("updVer").style.display = "";
+    $("updVer").textContent = newer ? `当前 v${u.current} → 最新 ` : `当前 v${u.current}`;
+    if (newer) {
+      const b = document.createElement("b");
+      b.textContent = `v${u.latest}` + (u.date ? `（${u.date}）` : "");
+      $("updVer").appendChild(b);
+    }
+  } else {
+    $("updVer").style.display = "none";
+  }
+
   if (err) md($("updNotes"), err);
-  else if (newer) md($("updNotes"), u.notes || "（這個版本沒有寫更新內容）");
-  else md($("updNotes"), "你用的已經是 GitHub 上最新的版本。" + (u.notes ? "\n\n**本版更新內容**\n\n" + u.notes : ""));
+  else if (newer) md($("updNotes"), u.notes || "包含上游汉化核心与助手优化更新。");
+  else if (noRel) md($("updNotes"), "当前使用的已是最新构建版本，仓库暂未发布新的 Release。\n\n上游汉化核心更新时会自动生成新版本并在此提示一键更新。");
+  else md($("updNotes"), "当前已经是最新版本。" + (u.notes ? "\n\n**本版更新内容**\n\n" + u.notes : ""));
+
   $("updGo").style.display = newer ? "" : "none";
+  $("updGo").textContent = canSelf ? "立即更新并重启" : "前往下载";
   $("updSkip").style.display = newer ? "" : "none";
-  $("updClose").querySelector("span").textContent = newer ? "稍後" : "確定";
-  $("bUpd").classList.toggle("has", !!newer);
-  if ($("help").classList.contains("on")) pendingUpd = true; else $("upd").classList.add("on");
+  $("updManual").style.display = (newer && canSelf) || (!err && u && u.url) ? "" : "none";
+  $("updManual").textContent = newer ? "手动下载" : "查看仓库";
+  $("updClose").textContent = newer ? "稍后" : "确定";
+  $("updClose").className = newer ? "btn sm" : "btn primary sm";
+  $("bUpd").classList.toggle("has", newer);
+  if ($("help").open) pendingUpd = true; else openDlg($("upd"));
 }
+
+async function pollSelfUpdate() {
+  for (;;) {
+    let p;
+    try { p = await mygo.call("Svc.UpdateStatus"); }
+    catch (e) { setUpdButtonsBusy(false); setUpdProgress(true, 0, "读取更新进度失败：" + e.message, true, false); return; }
+    const indet = p.stage === "verifying" || p.stage === "extracting" || p.stage === "installing" || (p.stage === "downloading" && !p.total);
+    if (p.stage === "error") {
+      setUpdButtonsBusy(false);
+      setUpdProgress(true, 0, p.err || "更新失败，可点击「手动下载」", true, false);
+      $("updGo").textContent = "重试更新";
+      return;
+    }
+    setUpdProgress(true, p.percent, p.message || "正在更新…", false, indet);
+    if (p.stage === "restarting" || !p.busy) return;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 async function checkUpdate(manual) {
   if (DEMO) return;
   let u;
-  try { u = await mygo.call("Svc.CheckUpdate"); } catch (e) { if (manual) showUpd(null, e.message); return; }
-  if (!manual && (!u.newer || localStorage.getItem("skipVer") === u.latest)) { $("bUpd").classList.toggle("has", !!u.newer); return; }
+  try { u = await mygo.call("Svc.CheckUpdate"); }
+  catch (e) { if (manual) showUpd(null, e.message); return; }
+  if (!manual && (!u.newer || localStorage.getItem("skipVer") === u.latest)) {
+    $("bUpd").classList.toggle("has", !!u.newer);
+    return;
+  }
   showUpd(u);
 }
 $("bUpd").onclick = () => checkUpdate(true);
-$("updGo").onclick = () => { if (upd) mygo.call("Svc.OpenURL", upd.dmg || upd.url).catch((e) => setLog(["❌ " + e.message])); $("upd").classList.remove("on"); };
-$("updSkip").onclick = () => { try { localStorage.setItem("skipVer", upd.latest); } catch {} $("upd").classList.remove("on"); };
-$("updClose").onclick = () => $("upd").classList.remove("on");
-$("upd").onclick = (e) => { if (e.target.id === "upd") $("upd").classList.remove("on"); };
-$("helpClose").addEventListener("click", () => { if (pendingUpd) { pendingUpd = false; $("upd").classList.add("on"); } });
+$("updGo").onclick = async () => {
+  if (!upd) return;
+  if (!upd.canSelfUpdate) {
+    mygo.call("Svc.OpenURL", upd.dmg || upd.url).catch((e) => setLog(["❌ " + e.message]));
+    closeDlg($("upd"));
+    return;
+  }
+  setUpdButtonsBusy(true);
+  setUpdProgress(true, 0, `正在启动更新 v${upd.latest}…`, false, true);
+  try {
+    await mygo.call("Svc.StartSelfUpdate");
+    pollSelfUpdate();
+  } catch (e) {
+    setUpdButtonsBusy(false);
+    setUpdProgress(true, 0, e.message, true, false);
+  }
+};
+$("updManual").onclick = () => {
+  if (upd) mygo.call("Svc.OpenURL", (upd.newer ? (upd.dmg || upd.url) : upd.url)).catch((e) => setLog(["❌ " + e.message]));
+  if (!updBusy) closeDlg($("upd"));
+};
+$("updSkip").onclick = () => { try { localStorage.setItem("skipVer", upd.latest); } catch {} closeDlg($("upd")); };
+$("updClose").onclick = () => { if (!updBusy) closeDlg($("upd")); };
 
-/* 截图演示用：只改界面，不调用任何 Go 方法 */
 window.__demo = (kind) => {
-  const base = { version: "1.0.5", path: "/Users/you/Library/Application Support/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
-  $("help").classList.toggle("on", kind === "help");
-  $("upd").classList.remove("on"); $("gupd").classList.remove("on");
-  if (kind !== "gupdate") paintGame({ local: "1.0.0.3.3", server: "1.0.0.3.3", newer: false });
-  if (kind === "gupdate") { render({ ...base, state: "ZH" }); busyUI(false, "日誌"); setLog(["就緒。"]); const g = { local: "1.0.0.3.3", server: "1.0.0.3.4", newer: true }; paintGame(g); showGupd(g, true); }
-  if (kind === "en" || kind === "help") { render({ ...base, state: "EN" }); busyUI(false, "日誌"); setLog(["就緒。"]); }
-  if (kind === "busy") { render({ ...base, state: "EN", busy: true }); busyUI(true, "漢化 · 進行中…"); setLog(["檢查當前狀態……", "當前是英文原版，先保存英文原版副本（APFS 克隆）……", "生成測試副本並打補丁……（約 1 分鐘）"]); }
-  if (kind === "done") { render({ ...base, state: "ZH" }); busyUI(false, "漢化 · 完成"); setLog(["檢查當前狀態……", "生成測試副本並打補丁……（約 1 分鐘）", "核對補丁……", "✅ 已切換為繁體中文。請用本軟體的「進入遊戲」啟動。"]); celebrate(); }
-  if (kind === "missing") { render({ ...base, valid: false, path: "", state: "?" }); busyUI(false, "日誌"); setLog(["就緒。"]); }
-  if (kind === "fail") { render({ ...base, state: "EN" }); busyUI(false, "漢化 · 失敗"); setLog(["檢查運行環境……", "檢查當前狀態……", "❌ 缺少 macOS「命令行开发者工具」（汉化要用其中的 Python 3）。已弹出安装窗口：点「安装」，等几分钟装完后点「重新检查」。", "（游戏文件没有被改动）"]); }
-  if (kind === "update") { render({ ...base, state: "ZH" }); showUpd({ current: "1.0.1", latest: "1.0.2", newer: true, date: "2026-12-13", notes: "## v1.0.2\n\n### 新增\n- **自動檢查更新**：每次啟動時查詢 GitHub，有新版本會彈窗顯示更新內容。\n\n### 改進\n- 漢化失敗時顯示具體原因和日誌末尾。" }); }
-  if (kind === "running") { render({ ...base, state: "ZH", running: true }); busyUI(false, "日誌"); setLog(["已啟動繁中版：等啟動器顯示 Connecting… 時，直接點右下角 Launch 進入遊戲（不會還原漢化）"]); }
+  const base = { version: "1.0.6", mode: "steam", path: "/Volumes/XNJ/SteamLibrary/steamapps/common/Path of Exile 2", valid: true, hasOfficial: true, hasV1: false, running: false, busy: false, toolsOK: true };
+  closeDlg($("help")); closeDlg($("upd")); closeDlg($("gupd"));
+  if (kind !== "gupdate") paintGame({ local: "Build 27353744", server: "Build 27353744", newer: false });
+  if (kind === "help") { render({ ...base, state: "EN" }); openDlg($("help")); }
+  if (kind === "gupdate") { render({ ...base, state: "ZH" }); busyUI(false, "运行日志"); setLog(["就绪。"]); const g = { local: "Build 27353744", server: "Build 27360000", newer: true }; paintGame(g); showGupd(g, true); }
+  if (kind === "en") { render({ ...base, state: "EN" }); busyUI(false, "运行日志"); setLog(["就绪。"]); }
+  if (kind === "busy") { render({ ...base, state: "EN", busy: true }); busyUI(true, "汉化 · 进行中…"); setLog(["检查运行环境（Steam 版）……", "在临时目录生成繁中补丁……（约 30～60 秒）"]); }
+  if (kind === "done") { render({ ...base, state: "ZH" }); busyUI(false, "汉化 · 完成"); setLog(["核对补丁……", "✅ 已切换为繁体中文（Steam 版）。"]); }
+  if (kind === "missing") { render({ ...base, valid: false, mode: "", path: "", state: "?" }); busyUI(false, "运行日志"); setLog(["就绪。"]); }
+  if (kind === "running") { render({ ...base, state: "ZH", running: true }); busyUI(false, "运行日志"); setLog(["已通过 Steam 启动繁中版。"]); }
 };
 
 const firstLoad = refresh(false);
-if (!DEMO) { setTimeout(() => checkUpdate(false), 1500);
-  // 启动时查一次游戏版本；繁中状态且官方有更新就弹窗提醒（帮助/本软体更新弹窗开着时稍后再弹）
-  firstLoad.then(async () => { const g = await checkGame(true); if (g && g.newer && info.state === "ZH") { const wait = () => ($("help").classList.contains("on") || $("upd").classList.contains("on")) ? setTimeout(wait, 800) : showGupd(g, false); wait(); } }); mygo.call("Svc.GetProgress").then((p) => { if (p.busy) poll(); }); setInterval(() => { if (!polling && !window.__noPoll) refresh(false); }, 2000);
+if (!DEMO) {
+  setTimeout(() => checkUpdate(false), 1500);
+  firstLoad.then(async () => {
+    const g = await checkGame(true);
+    if (g && g.newer && info.state === "ZH") {
+      const wait = () => ($("help").open || $("upd").open) ? setTimeout(wait, 800) : showGupd(g, false);
+      wait();
+    }
+  });
+  mygo.call("Svc.GetProgress").then((p) => { if (p.busy) poll(); });
+  setInterval(() => { if (!polling && !window.__noPoll) refresh(false); }, 2000);
   const wake = () => { if (!polling && !window.__noPoll) refresh(false); };
-  addEventListener("focus", wake); document.addEventListener("visibilitychange", wake); }
+  addEventListener("focus", wake);
+  document.addEventListener("visibilitychange", wake);
+}
 </script>
 </body>
 </html>

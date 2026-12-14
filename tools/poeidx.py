@@ -63,6 +63,63 @@ class GGPK:
         return self.f.read(size)
 
 
+class LooseFS:
+    """Read-only reader for Steam/Epic unpacked directory layout (Bundles2/...),
+    with an optional overlay directory for staging or backup files."""
+    def __init__(self, root, overlay=None):
+        self.root = os.path.abspath(root)
+        self.overlay = os.path.abspath(overlay) if overlay else None
+
+    def _resolve(self, base, rel):
+        p = os.path.join(base, *rel.split("/"))
+        if os.path.isfile(p):
+            return p
+        cur = base
+        for part in rel.split("/"):
+            if not os.path.isdir(cur):
+                return None
+            low = part.lower()
+            hit = None
+            for name in os.listdir(cur):
+                if name.lower() == low:
+                    hit = os.path.join(cur, name)
+                    break
+            if hit is None:
+                return None
+            cur = hit
+        return cur if os.path.isfile(cur) else None
+
+    def resolve(self, path):
+        if self.overlay:
+            p = self._resolve(self.overlay, path)
+            if p:
+                return p
+            if path.lower().startswith("bundles2/"):
+                p = self._resolve(self.overlay, path[9:])
+                if p:
+                    return p
+        return self._resolve(self.root, path)
+
+    def find(self, path):
+        p = self.resolve(path)
+        if p is None:
+            return None
+        return b"FILE", os.path.basename(p), (0, os.path.getsize(p))
+
+    def read_file(self, path):
+        p = self.resolve(path)
+        if p is None:
+            raise FileNotFoundError(path)
+        with open(p, "rb") as f:
+            return f.read()
+
+
+def open_archive(path, overlay=None):
+    if os.path.isdir(path):
+        return LooseFS(path, overlay=overlay)
+    return GGPK(path)
+
+
 def parse_index(d):
     p = 0
     def u32():
@@ -100,7 +157,7 @@ def parse_index(d):
 
 
 if __name__ == "__main__":
-    g = GGPK(sys.argv[1])
+    g = open_archive(sys.argv[1])
     raw = g.read_file("Bundles2/_.index.bin")
     idx = decompress_bundle(raw)
     bundles, files, paths = parse_index(idx)

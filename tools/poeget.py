@@ -22,8 +22,8 @@ def murmur64a(data, seed=0x1337B33F):
 
 
 class Store:
-    def __init__(self, ggpk):
-        self.g = poeidx.GGPK(ggpk)
+    def __init__(self, target, overlay=None):
+        self.g = poeidx.open_archive(target, overlay=overlay)
         idx = poeidx.decompress_bundle(self.g.read_file("Bundles2/_.index.bin"))
         self.bundles, self.files, self.paths = poeidx.parse_index(idx)
         self.cache = {}

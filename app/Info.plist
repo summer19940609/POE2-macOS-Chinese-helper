@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>流亡黯道2繁中助手</string>
+	<string>流放之路2汉化助手</string>
 	<key>CFBundleExecutable</key>
 	<string>poe2zh</string>
 	<key>CFBundleIconFile</key>
@@ -11,13 +11,13 @@
 	<key>CFBundleIdentifier</key>
 	<string>local.poe2zh.helper</string>
 	<key>CFBundleName</key>
-	<string>流亡黯道2繁中助手</string>
+	<string>流放之路2汉化助手</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.5</string>
+	<string>1.0.6</string>
 	<key>CFBundleVersion</key>
-	<string>6</string>
+	<string>7</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
 	<key>NSHighResolutionCapable</key>

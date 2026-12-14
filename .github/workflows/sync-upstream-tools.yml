@@ -1,0 +1,217 @@
+name: Sync Upstream Localization Tools
+
+on:
+  schedule:
+    # 每 6 小时自动检查上游汉化核心代码更新
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      force_release:
+        description: '即使上游无新改动也强制打包发布当前版本'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: sync-upstream-tools
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.sync.outputs.should_release }}
+      version: ${{ steps.sync.outputs.version }}
+      ref: ${{ steps.sync.outputs.ref }}
+      release_notes: ${{ steps.sync.outputs.release_notes }}
+    env:
+      UPSTREAM_REPO: https://github.com/amesterdamcat/POE2-macOS-Chinese-helper.git
+      UPSTREAM_BRANCH: main
+      SYNC_PATHS: "tools/ ooz/"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream main
+        run: |
+          git remote add upstream "$UPSTREAM_REPO" || git remote set-url upstream "$UPSTREAM_REPO"
+          git fetch upstream "$UPSTREAM_BRANCH" --tags
+
+      - name: Check, apply upstream changes, and bump version
+        id: sync
+        run: |
+          LAST_SHA="$(tr -d '[:space:]' < .github/upstream-tools-sha)"
+          NEW_SHA="$(git rev-parse "upstream/$UPSTREAM_BRANCH")"
+          SHORT_NEW="${NEW_SHA:0:7}"
+          SHOULD_RELEASE="false"
+          echo "last_sha=$LAST_SHA" >> "$GITHUB_OUTPUT"
+          echo "new_sha=$NEW_SHA" >> "$GITHUB_OUTPUT"
+          echo "short_new=$SHORT_NEW" >> "$GITHUB_OUTPUT"
+
+          if [ "$LAST_SHA" != "$NEW_SHA" ]; then
+            CHANGED="$(git diff --name-only "$LAST_SHA" "$NEW_SHA" -- $SYNC_PATHS)"
+            if [ -z "$CHANGED" ]; then
+              echo "Upstream moved to $SHORT_NEW, but no changes in $SYNC_PATHS."
+              echo "$NEW_SHA" > .github/upstream-tools-sha
+              echo "status=sha_only" >> "$GITHUB_OUTPUT"
+            else
+              echo "Changed files in upstream:"
+              echo "$CHANGED"
+              git log --format='- `%h` %s' "$LAST_SHA..$NEW_SHA" -- $SYNC_PATHS > /tmp/upstream_commits.txt
+              git diff "$LAST_SHA" "$NEW_SHA" -- $SYNC_PATHS > /tmp/upstream.patch
+
+              # 使用 3-way merge 应用补丁，自动保留本仓库对 Steam 散包的兼容代码
+              if git apply --3way /tmp/upstream.patch; then
+                if python3 -m py_compile tools/*.py; then
+                  echo "$NEW_SHA" > .github/upstream-tools-sha
+                  # 自动递增 app/Info.plist 中的版本号（跳过已存在的 tag）
+                  NEW_VER="$(python3 - <<'PY'
+          import plistlib, subprocess
+          p = "app/Info.plist"
+          with open(p, "rb") as f:
+              data = plistlib.load(f)
+          parts = [int(x) for x in str(data.get("CFBundleShortVersionString", "1.0.0")).split(".")]
+          while len(parts) < 3:
+              parts.append(0)
+          tags = set(subprocess.check_output(["git", "tag", "-l"], text=True).splitlines())
+          while True:
+              parts[-1] += 1
+              cand = ".".join(str(x) for x in parts)
+              if f"v{cand}" not in tags:
+                  break
+          data["CFBundleShortVersionString"] = cand
+          try:
+              data["CFBundleVersion"] = str(int(str(data.get("CFBundleVersion", "1"))) + 1)
+          except ValueError:
+              data["CFBundleVersion"] = "1"
+          with open(p, "wb") as f:
+              plistlib.dump(data, f, sort_keys=True)
+          print(cand)
+          PY
+          )"
+                  SHOULD_RELEASE="true"
+                  echo "status=applied" >> "$GITHUB_OUTPUT"
+                  echo "version=$NEW_VER" >> "$GITHUB_OUTPUT"
+                  echo "ref=v$NEW_VER" >> "$GITHUB_OUTPUT"
+                  {
+                    echo "release_notes<<EOF"
+                    echo "### 自动同步上游汉化更新（\`$SHORT_NEW\`）"
+                    echo ""
+                    echo "已自动合并上游 \`amesterdamcat/POE2-macOS-Chinese-helper\` 在 \`tools/\` 与 \`ooz/\` 的最新改动，并保留 macOS Steam 版兼容支持："
+                    echo ""
+                    cat /tmp/upstream_commits.txt
+                    echo ""
+                    echo "### 更新方式"
+                    echo "- 已安装旧版助手的用户：直接点右上角「检查更新 → 立即更新并重启」即可自动升级。"
+                    echo "- 新用户：下载下方 **流放之路2汉化助手.dmg** 拖入「应用程序」。"
+                    echo "EOF"
+                  } >> "$GITHUB_OUTPUT"
+                else
+                  git reset --hard HEAD
+                  echo "status=verify_failed" >> "$GITHUB_OUTPUT"
+                fi
+              else
+                git reset --hard HEAD
+                echo "status=conflict" >> "$GITHUB_OUTPUT"
+              fi
+            fi
+          else
+            echo "Upstream has no new commits ($SHORT_NEW)."
+            echo "status=noop" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "${{ inputs.force_release }}" = "true" ] && [ "$SHOULD_RELEASE" != "true" ]; then
+            CUR_VER="$(python3 - <<'PY'
+          import plistlib
+          with open("app/Info.plist", "rb") as f:
+              print(plistlib.load(f)["CFBundleShortVersionString"])
+          PY
+          )"
+            SHOULD_RELEASE="true"
+            echo "version=$CUR_VER" >> "$GITHUB_OUTPUT"
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          fi
+          echo "should_release=$SHOULD_RELEASE" >> "$GITHUB_OUTPUT"
+
+      - name: Commit, tag and push synced localization files
+        if: steps.sync.outputs.status == 'applied' || steps.sync.outputs.status == 'sha_only'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/ ooz/ .github/upstream-tools-sha app/Info.plist
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          if [ "${{ steps.sync.outputs.status }}" = "applied" ]; then
+            VER="${{ steps.sync.outputs.version }}"
+            git commit -m "chore(release): 同步上游汉化工具并发布 v${VER}" \
+              -m "自动同步自 amesterdamcat/POE2-macOS-Chinese-helper（${{ steps.sync.outputs.short_new }}）：" \
+              -m "$(cat /tmp/upstream_commits.txt)"
+            git tag "v${VER}"
+            git push origin HEAD:main
+            git push origin "v${VER}"
+          else
+            git commit -m "chore(sync): 记录上游提交 ${{ steps.sync.outputs.short_new }}（汉化核心无改动）"
+            git push origin HEAD:main
+          fi
+
+      - name: Open issue on merge conflict or syntax failure
+        if: steps.sync.outputs.status == 'conflict' || steps.sync.outputs.status == 'verify_failed'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const commits = fs.existsSync('/tmp/upstream_commits.txt')
+              ? fs.readFileSync('/tmp/upstream_commits.txt', 'utf8').trim()
+              : '(无提交摘要)';
+            const status = '${{ steps.sync.outputs.status }}';
+            const shortNew = '${{ steps.sync.outputs.short_new }}';
+            const title = `上游汉化核心更新同步失败（${shortNew}）`;
+            const body = [
+              `检测到上游 \`amesterdamcat/POE2-macOS-Chinese-helper\` 更新了 \`tools/\` 或 \`ooz/\`，但自动 3-way 合并失败（状态：\`${status}\`）。`,
+              '',
+              '### 上游新增提交',
+              '```text',
+              commits,
+              '```',
+              '',
+              '### 本地手动合并命令',
+              '```bash',
+              'git fetch upstream main',
+              'git diff $(cat .github/upstream-tools-sha) upstream/main -- tools/ ooz/ | git apply --3way',
+              '```',
+              '',
+              `解决冲突并测试通过后，将 \`.github/upstream-tools-sha\` 更新为 \`${{ steps.sync.outputs.new_sha }}\` 并打 tag 即可自动发布新版本。`,
+            ].join('\n');
+
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+            });
+            if (!existing.data.some(i => i.title === title)) {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              });
+            }
+
+  release:
+    needs: sync
+    if: needs.sync.outputs.should_release == 'true'
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: write
+    with:
+      version: ${{ needs.sync.outputs.version }}
+      ref: ${{ needs.sync.outputs.ref }}
+      release_notes: ${{ needs.sync.outputs.release_notes }}

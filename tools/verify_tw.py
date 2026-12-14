@@ -1,10 +1,19 @@
-# Read-only verification of a patched ggpk against the untouched backup.
-import sys, os, struct, re, random, hashlib
+# Read-only verification of a patched ggpk or Steam staging directory against the untouched backup.
+import sys, os, struct, re, random, hashlib, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import poeget
+import poeidx, poeget
 
-PT, BAK = sys.argv[1], sys.argv[2]
-new, old = poeget.Store(PT), poeget.Store(BAK)
+STEAM_MODE = False
+if len(sys.argv) >= 4 and sys.argv[1] == "--steam":
+    STEAM_MODE = True
+    GAME_DIR = sys.argv[2]
+    STAGING = sys.argv[3]
+    BAK = sys.argv[4] if len(sys.argv) >= 5 and sys.argv[4] else None
+    new = poeget.Store(GAME_DIR, overlay=STAGING)
+    old = poeget.Store(GAME_DIR, overlay=BAK)
+else:
+    PT, BAK = sys.argv[1], sys.argv[2]
+    new, old = poeget.Store(PT), poeget.Store(BAK)
 ok = True
 def check(cond, msg):
     global ok
@@ -80,35 +89,51 @@ for p in sorted(sample, key=lambda x: old.files[poeget.murmur64a(x.lower().encod
     compared.append(p)
 check(not diff and len(compared) >= 100, "%d random untouched files byte-identical to backup (%d skipped: bundle not stored locally)" % (len(compared), len(skipped)))
 
-# directory hashes along the root
-g = new.g
-def rec(o):
-    f = g.f; f.seek(o)
-    l, t_, nl = struct.unpack("<I4sI", f.read(12))
-    cnt = struct.unpack("<I", f.read(4))[0] if t_ == b"PDIR" else 0
-    h = f.read(32); f.read(nl * 4)
-    if t_ == b"PDIR":
-        return t_, h, [struct.unpack("<iQ", f.read(12))[1] for _ in range(cnt)], None
-    return t_, h, None, (f.tell(), o + l - f.tell())
-def dir_ok(o):
-    t_, h, kids, _ = rec(o)
-    return hashlib.sha256(b"".join(rec(k)[1] for k in kids)).digest() == h
-check(dir_ok(g.root), "root directory hash consistent")
-for path in ["Bundles2", "Bundles2/Folders", "Bundles2/Folders/data", "Bundles2/Folders/data/36"]:
-    o = g.root
-    for part in path.split("/"):
-        for k in rec(o)[2]:
-            g.f.seek(k); l, t_, nl = struct.unpack("<I4sI", g.f.read(12))
-            if t_ == b"PDIR": g.f.read(4)
-            g.f.read(32)
-            if g.f.read(nl * 4).decode("utf-32le").rstrip("\0").lower() == part.lower():
-                o = k; break
-    check(dir_ok(o), path + " directory hash consistent")
-for fp in ["Bundles2/_.index.bin", "Bundles2/Folders/data/36/statdescriptions.bundle.bin"]:
-    t_, n_, (off, size) = g.find(fp)
-    g.f.seek(off); data = g.f.read(size)
-    g.f.seek(off - 0);
-    rr = None
-    # find record hash: re-walk via find gives data range only; recompute from header
-    print("     %s stored at %d, %.1f MB" % (fp, off, size / 1e6))
+if STEAM_MODE:
+    mpath = os.path.join(STAGING, "manifest.json")
+    check(os.path.isfile(mpath), "staging manifest.json present")
+    if os.path.isfile(mpath):
+        manifest = json.load(open(mpath, "r", encoding="utf-8"))
+        files_list = manifest.get("files", [])
+        check(len(files_list) == 2, "staging manifest lists %d files" % len(files_list))
+        for rel in files_list:
+            fp = os.path.join(STAGING, *rel.split("/"))
+            exists = os.path.isfile(fp)
+            check(exists, "%s exists in staging" % rel)
+            if exists:
+                raw = open(fp, "rb").read()
+                dec = poeidx.decompress_bundle(raw)
+                check(len(dec) > 0, "%s decompresses cleanly (%.1f MB -> %.1f MB)" % (rel, len(raw) / 1e6, len(dec) / 1e6))
+else:
+    # directory hashes along the root
+    g = new.g
+    def rec(o):
+        f = g.f; f.seek(o)
+        l, t_, nl = struct.unpack("<I4sI", f.read(12))
+        cnt = struct.unpack("<I", f.read(4))[0] if t_ == b"PDIR" else 0
+        h = f.read(32); f.read(nl * 4)
+        if t_ == b"PDIR":
+            return t_, h, [struct.unpack("<iQ", f.read(12))[1] for _ in range(cnt)], None
+        return t_, h, None, (f.tell(), o + l - f.tell())
+    def dir_ok(o):
+        t_, h, kids, _ = rec(o)
+        return hashlib.sha256(b"".join(rec(k)[1] for k in kids)).digest() == h
+    check(dir_ok(g.root), "root directory hash consistent")
+    for path in ["Bundles2", "Bundles2/Folders", "Bundles2/Folders/data", "Bundles2/Folders/data/36"]:
+        o = g.root
+        for part in path.split("/"):
+            for k in rec(o)[2]:
+                g.f.seek(k); l, t_, nl = struct.unpack("<I4sI", g.f.read(12))
+                if t_ == b"PDIR": g.f.read(4)
+                g.f.read(32)
+                if g.f.read(nl * 4).decode("utf-32le").rstrip("\0").lower() == part.lower():
+                    o = k; break
+        check(dir_ok(o), path + " directory hash consistent")
+    for fp in ["Bundles2/_.index.bin", "Bundles2/Folders/data/36/statdescriptions.bundle.bin"]:
+        t_, n_, (off, size) = g.find(fp)
+        g.f.seek(off); data = g.f.read(size)
+        g.f.seek(off - 0);
+        rr = None
+        # find record hash: re-walk via find gives data range only; recompute from header
+        print("     %s stored at %d, %.1f MB" % (fp, off, size / 1e6))
 print("OVERALL:", "PASS" if ok else "FAIL")
