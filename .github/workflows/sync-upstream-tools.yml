@@ -41,7 +41,7 @@ jobs:
       - name: Fetch upstream main
         run: |
           git remote add upstream "$UPSTREAM_REPO" || git remote set-url upstream "$UPSTREAM_REPO"
-          git fetch upstream "$UPSTREAM_BRANCH" --tags
+          git fetch --no-tags upstream "refs/heads/$UPSTREAM_BRANCH:refs/remotes/upstream/$UPSTREAM_BRANCH"
 
       - name: Check, apply upstream changes, and bump version
         id: sync
