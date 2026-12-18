@@ -164,6 +164,8 @@ jobs:
 
       - name: Open issue on merge conflict or syntax failure
         if: steps.sync.outputs.status == 'conflict' || steps.sync.outputs.status == 'verify_failed'
+        # Issues may be disabled on this repo; don't fail the whole run for that
+        continue-on-error: true
         uses: actions/github-script@v7
         with:
           script: |

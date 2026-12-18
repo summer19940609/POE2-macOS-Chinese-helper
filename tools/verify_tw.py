@@ -119,8 +119,11 @@ else:
         t_, h, kids, _ = rec(o)
         return hashlib.sha256(b"".join(rec(k)[1] for k in kids)).digest() == h
     check(dir_ok(g.root), "root directory hash consistent")
-    for path in ["Bundles2", "Bundles2/Folders", "Bundles2/Folders/data", "Bundles2/Folders/data/36"]:
-        o = g.root
+    # the bundle that received the patched files: ask the new index, its folder number changes between game versions
+    host = "Bundles2/" + new.bundles[new.files[poeget.murmur64a(b"data/statdescriptions/gem_stat_descriptions.csd")][0]][0] + ".bundle.bin"
+    parts = host.split("/")[:-1]
+    for path in ["/".join(parts[:i]) for i in range(1, len(parts) + 1)]:
+        o = g.root; found = True
         for part in path.split("/"):
             for k in rec(o)[2]:
                 g.f.seek(k); l, t_, nl = struct.unpack("<I4sI", g.f.read(12))
@@ -128,12 +131,13 @@ else:
                 g.f.read(32)
                 if g.f.read(nl * 4).decode("utf-32le").rstrip("\0").lower() == part.lower():
                     o = k; break
-        check(dir_ok(o), path + " directory hash consistent")
-    for fp in ["Bundles2/_.index.bin", "Bundles2/Folders/data/36/statdescriptions.bundle.bin"]:
-        t_, n_, (off, size) = g.find(fp)
-        g.f.seek(off); data = g.f.read(size)
-        g.f.seek(off - 0);
-        rr = None
-        # find record hash: re-walk via find gives data range only; recompute from header
+            else:
+                found = False; break
+        check(found and dir_ok(o), path + " directory hash consistent")
+    for fp in ["Bundles2/_.index.bin", host]:
+        hit = g.find(fp)
+        check(hit is not None, fp + " present")
+        if hit is None: continue
+        off, size = hit[2]
         print("     %s stored at %d, %.1f MB" % (fp, off, size / 1e6))
 print("OVERALL:", "PASS" if ok else "FAIL")
