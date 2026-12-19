@@ -97,8 +97,11 @@ func TestMapClearIniUpdate(t *testing.T) {
 }
 
 func TestQolEnhancedIniUpdate(t *testing.T) {
-	raw := "[SOUND]\nmute_in_background=false\n[UI]\nshow_player_mini_life_bar=false\nshow_life_levels=false\nalways_show_sockets=false\nshow_aura_icons=false\n"
+	raw := "[DISPLAY]\ntriple_buffering=true\n[SOUND]\nmute_in_background=false\n[UI]\nshow_player_mini_life_bar=false\nshow_life_levels=false\nalways_show_sockets=false\nshow_aura_icons=false\n"
 	out := updateIniValues(raw, map[string]map[string]string{
+		"DISPLAY": {
+			"triple_buffering": "false",
+		},
 		"UI": {
 			"show_player_mini_life_bar": "true",
 			"show_life_levels":          "true",
@@ -110,6 +113,9 @@ func TestQolEnhancedIniUpdate(t *testing.T) {
 		},
 	})
 	m := parseIniMap(out)
+	if m["DISPLAY"]["triple_buffering"] != "false" {
+		t.Fatalf("DISPLAY.triple_buffering = %q, want false", m["DISPLAY"]["triple_buffering"])
+	}
 	for _, k := range []string{"show_player_mini_life_bar", "show_life_levels", "always_show_sockets", "show_aura_icons"} {
 		if m["UI"][k] != "true" {
 			t.Fatalf("UI.%s = %q, want true", k, m["UI"][k])
@@ -117,5 +123,12 @@ func TestQolEnhancedIniUpdate(t *testing.T) {
 	}
 	if m["SOUND"]["mute_in_background"] != "true" {
 		t.Fatalf("SOUND.mute_in_background = %q, want true", m["SOUND"]["mute_in_background"])
+	}
+}
+
+func TestOpenQuickLinkRejectsUnknown(t *testing.T) {
+	s := &Svc{}
+	if err := s.OpenQuickLink("evil"); err == nil {
+		t.Fatalf("expected error for unknown quick link id")
 	}
 }

@@ -887,7 +887,7 @@
           <label class="sw"><input type="checkbox" id="iniMapClear"><span></span></label>
         </div>
         <div class="opt-row">
-          <div class="opt-label">战斗与刷图体验增强<span class="opt-sub">头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音</span></div>
+          <div class="opt-label">战斗与刷图体验增强<span class="opt-sub">头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音 / 关三重缓冲</span></div>
           <label class="sw"><input type="checkbox" id="iniQol"><span></span></label>
         </div>
       </div>
@@ -902,6 +902,20 @@
           <button type="button" class="btn sm" id="preFps60">保 60 帧 (1080p)</button>
           <button type="button" class="btn sm" id="pre2k">清晰 2K</button>
           <button type="button" class="btn sm" id="preRestore">恢复备份</button>
+        </div>
+      </div>
+
+      <div class="panel-sec">
+        <div class="sec-head">
+          <span class="sec-title">常用外链与目录</span>
+          <span class="sec-note">默认浏览器 / Finder 打开</span>
+        </div>
+        <div class="filter-actions" style="margin-top:0">
+          <button type="button" class="btn xs" id="qlTrade">官方市集</button>
+          <button type="button" class="btn xs" id="qlDb">PoE2DB</button>
+          <button type="button" class="btn xs" id="qlFb">FilterBlade</button>
+          <button type="button" class="btn xs" id="qlMaxroll">Maxroll</button>
+          <button type="button" class="btn xs" id="openPrefs">打开 Preferences</button>
         </div>
       </div>
     </section>
@@ -1594,6 +1608,15 @@ $("iniQol").onchange = async () => {
     await loadEnhance();
   }
 };
+for (const [id, key] of [
+  ["qlTrade", "trade"],
+  ["qlDb", "poe2db"],
+  ["qlFb", "filterblade"],
+  ["qlMaxroll", "maxroll"],
+]) {
+  $(id).onclick = () => mygo.call("Svc.OpenQuickLink", key).catch((e) => setLog(["❌ " + e.message]));
+}
+$("openPrefs").onclick = () => mygo.call("Svc.OpenPrefsDir").catch((e) => setLog(["❌ " + e.message]));
 
 // ── 官方物品过滤器 ──
 async function loadFilters() {

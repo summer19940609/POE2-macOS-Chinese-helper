@@ -303,7 +303,8 @@ func (s *Svc) GetGameIni() GameIniInfo {
 		strings.EqualFold(m["UI"]["show_life_levels"], "true") &&
 		strings.EqualFold(m["UI"]["always_show_sockets"], "true") &&
 		strings.EqualFold(m["UI"]["show_aura_icons"], "true") &&
-		strings.EqualFold(m["SOUND"]["mute_in_background"], "true")
+		strings.EqualFold(m["SOUND"]["mute_in_background"], "true") &&
+		strings.EqualFold(m["DISPLAY"]["triple_buffering"], "false")
 	return in
 }
 
@@ -453,9 +454,9 @@ func (s *Svc) SetMapClear(clear bool) (string, error) {
 }
 
 func (s *Svc) SetQolEnhanced(on bool) (string, error) {
-	v, label := "false", "已恢复默认（5 项已关闭）"
+	v, tb, label := "false", "true", "已恢复默认（6 项已还原）"
 	if on {
-		v, label = "true", "已开启（头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音）"
+		v, tb, label = "true", "false", "已开启（头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音 / 关三重缓冲）"
 	}
 	return s.editGameIni(func(raw string) (string, string, error) {
 		next := updateIniValues(raw, map[string]map[string]string{
@@ -468,9 +469,41 @@ func (s *Svc) SetQolEnhanced(on bool) (string, error) {
 			"SOUND": {
 				"mute_in_background": v,
 			},
+			"DISPLAY": {
+				"triple_buffering": tb,
+			},
 		})
 		return next, "✅ 战斗与刷图体验增强：" + label + "（重启游戏生效）", nil
 	})
+}
+
+var quickLinks = map[string]string{
+	"trade":       "https://www.pathofexile.com/trade2",
+	"poe2db":      "https://poe2db.tw/cn/",
+	"filterblade": "https://www.filterblade.xyz/?game=Poe2",
+	"maxroll":     "https://maxroll.gg/poe2",
+}
+
+func (s *Svc) OpenQuickLink(id string) error {
+	u, ok := quickLinks[id]
+	if !ok {
+		return errors.New("未知快捷链接：" + id)
+	}
+	return exec.Command("/usr/bin/open", u).Start()
+}
+
+func (s *Svc) OpenPrefsDir() error {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return errors.New("还没有找到游戏目录")
+	}
+	dir := filepath.Dir(gameIniPath(g))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return exec.Command("/usr/bin/open", dir).Start()
 }
 
 // ── 官方物品过滤器（.filter）管理 ──
