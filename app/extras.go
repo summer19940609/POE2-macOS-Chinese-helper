@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -128,6 +129,9 @@ type GameIniInfo struct {
 	ChatFont       string `json:"chatFont"`
 	EngItems       bool   `json:"engItems"`
 	EngSkills      bool   `json:"engSkills"`
+	PerfCompact    bool   `json:"perfCompact"`
+	MapClear       bool   `json:"mapClear"`
+	QolEnhanced    bool   `json:"qolEnhanced"`
 	Running        bool   `json:"running"`
 }
 
@@ -291,6 +295,15 @@ func (s *Svc) GetGameIni() GameIniInfo {
 	in.ChatFont = m["UI"]["chat_box_font_size"]
 	in.EngItems = strings.EqualFold(m["UI"]["show_english_item_names"], "true")
 	in.EngSkills = strings.EqualFold(m["UI"]["show_english_skill_names"], "true")
+	in.PerfCompact = strings.EqualFold(m["UI"]["performance_metrics_graph_mode"], "single")
+	if geo, err := strconv.ParseFloat(m["UI"]["minimap_geometry_alpha"], 64); err == nil && geo >= 0.9 {
+		in.MapClear = true
+	}
+	in.QolEnhanced = strings.EqualFold(m["UI"]["show_player_mini_life_bar"], "true") &&
+		strings.EqualFold(m["UI"]["show_life_levels"], "true") &&
+		strings.EqualFold(m["UI"]["always_show_sockets"], "true") &&
+		strings.EqualFold(m["UI"]["show_aura_icons"], "true") &&
+		strings.EqualFold(m["SOUND"]["mute_in_background"], "true")
 	return in
 }
 
@@ -404,6 +417,59 @@ func (s *Svc) SetBilingual(items, skills bool) (string, error) {
 			},
 		})
 		return next, fmt.Sprintf("✅ 已更新双语显示：物品英文=%v，技能英文=%v（重启游戏生效）", items, skills), nil
+	})
+}
+
+func (s *Svc) SetPerfOverlay(compact bool) (string, error) {
+	mode, bars, label := "all", "true", "完整图表（all）"
+	if compact {
+		mode, bars, label = "single", "false", "精简模式（single）"
+	}
+	return s.editGameIni(func(raw string) (string, string, error) {
+		next := updateIniValues(raw, map[string]map[string]string{
+			"UI": {
+				"performance_metrics_graph_mode": mode,
+				"performance_metrics_bars":       bars,
+			},
+		})
+		return next, "✅ 已切换 F1 性能面板样式：" + label + "（重启游戏生效，按 F1 唤出）", nil
+	})
+}
+
+func (s *Svc) SetMapClear(clear bool) (string, error) {
+	geo, walk, label := "0.55", "0.55", "默认（轮廓 0.55 / 底色 0.55）"
+	if clear {
+		geo, walk, label = "1", "0.15", "高对比边界（轮廓 1 / 底色 0.15）"
+	}
+	return s.editGameIni(func(raw string) (string, string, error) {
+		next := updateIniValues(raw, map[string]map[string]string{
+			"UI": {
+				"minimap_geometry_alpha":    geo,
+				"minimap_walkability_alpha": walk,
+			},
+		})
+		return next, "✅ 已更新 Tab 地图透明度：" + label + "（重启游戏生效）", nil
+	})
+}
+
+func (s *Svc) SetQolEnhanced(on bool) (string, error) {
+	v, label := "false", "已恢复默认（5 项已关闭）"
+	if on {
+		v, label = "true", "已开启（头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音）"
+	}
+	return s.editGameIni(func(raw string) (string, string, error) {
+		next := updateIniValues(raw, map[string]map[string]string{
+			"UI": {
+				"show_player_mini_life_bar": v,
+				"show_life_levels":          v,
+				"always_show_sockets":       v,
+				"show_aura_icons":           v,
+			},
+			"SOUND": {
+				"mute_in_background": v,
+			},
+		})
+		return next, "✅ 战斗与刷图体验增强：" + label + "（重启游戏生效）", nil
 	})
 }
 
@@ -707,7 +773,11 @@ func (s *Svc) DiagnoseLogs() ([]string, error) {
 	// 5. 当前 .ini 与过滤器概况
 	ini := s.GetGameIni()
 	if ini.Exists {
-		out = append(out, fmt.Sprintf("  画面配置：%s×%s · %s (%s) · 屏幕空间特效=%s · 物品英文=%v · 技能英文=%v", ini.Width, ini.Height, ini.Upscale, ini.UpscaleQuality, ini.Screenspace, ini.EngItems, ini.EngSkills))
+		perf := "all"
+		if ini.PerfCompact {
+			perf = "single"
+		}
+		out = append(out, fmt.Sprintf("  画面配置：%s×%s · %s (%s) · 屏幕空间特效=%s · F1面板=%s · 物品英文=%v · 技能英文=%v", ini.Width, ini.Height, ini.Upscale, ini.UpscaleQuality, ini.Screenspace, perf, ini.EngItems, ini.EngSkills))
 	}
 	if fs, err := s.ListFilters(); err == nil {
 		out = append(out, fmt.Sprintf("  物品过滤器：已安装 %d 个（%s）", len(fs), filtersDir(g)))

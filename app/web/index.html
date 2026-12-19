@@ -867,8 +867,8 @@
 
       <div class="panel-sec">
         <div class="sec-head">
-          <span class="sec-title">中英双语显示（.ini）</span>
-          <span class="sec-note">需先退出游戏 · 查市集/攻略方便</span>
+          <span class="sec-title">双语与界面（.ini）</span>
+          <span class="sec-note">需先退出游戏 · 重启生效</span>
         </div>
         <div class="opt-row">
           <div class="opt-label">物品显示英文原名</div>
@@ -877,6 +877,18 @@
         <div class="opt-row">
           <div class="opt-label">技能显示英文原名</div>
           <label class="sw"><input type="checkbox" id="iniEngSkills"><span></span></label>
+        </div>
+        <div class="opt-row">
+          <div class="opt-label">精简 F1 性能面板（single）<span class="opt-sub">切换为单行精简布局并关闭柱状条（启动后按 F1 唤出）</span></div>
+          <label class="sw"><input type="checkbox" id="iniPerfCompact"><span></span></label>
+        </div>
+        <div class="opt-row">
+          <div class="opt-label">高对比 Tab 地图边界<span class="opt-sub">轮廓拉满（1.0）、压低底色（0.15），边界线更清晰</span></div>
+          <label class="sw"><input type="checkbox" id="iniMapClear"><span></span></label>
+        </div>
+        <div class="opt-row">
+          <div class="opt-label">战斗与刷图体验增强<span class="opt-sub">头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音</span></div>
+          <label class="sw"><input type="checkbox" id="iniQol"><span></span></label>
         </div>
       </div>
 
@@ -1509,14 +1521,20 @@ function paintIni(ini) {
   const sum = $("iniSummary");
   if (!ini || !ini.exists) {
     sum.textContent = "未找到 poe2_production_Config.ini（请先启动过一次游戏）";
-    for (const id of ["iniEngItems", "iniEngSkills", "preFps60", "pre2k", "preRestore"]) $(id).disabled = true;
+    for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniQol", "preFps60", "pre2k", "preRestore"]) $(id).disabled = true;
     return;
   }
   const locked = !!ini.running || !!info.busy;
   $("iniEngItems").checked = !!ini.engItems;
   $("iniEngSkills").checked = !!ini.engSkills;
+  $("iniPerfCompact").checked = !!ini.perfCompact;
+  $("iniMapClear").checked = !!ini.mapClear;
+  $("iniQol").checked = !!ini.qolEnhanced;
   $("iniEngItems").disabled = locked;
   $("iniEngSkills").disabled = locked;
+  $("iniPerfCompact").disabled = locked;
+  $("iniMapClear").disabled = locked;
+  $("iniQol").disabled = locked;
   $("preFps60").disabled = locked;
   $("pre2k").disabled = locked;
   $("preRestore").disabled = locked || !ini.hasBackup;
@@ -1549,6 +1567,33 @@ async function saveBilingual() {
 }
 $("iniEngItems").onchange = saveBilingual;
 $("iniEngSkills").onchange = saveBilingual;
+$("iniPerfCompact").onchange = async () => {
+  try {
+    setLog([await mygo.call("Svc.SetPerfOverlay", $("iniPerfCompact").checked)]);
+    await loadEnhance();
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+    await loadEnhance();
+  }
+};
+$("iniMapClear").onchange = async () => {
+  try {
+    setLog([await mygo.call("Svc.SetMapClear", $("iniMapClear").checked)]);
+    await loadEnhance();
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+    await loadEnhance();
+  }
+};
+$("iniQol").onchange = async () => {
+  try {
+    setLog([await mygo.call("Svc.SetQolEnhanced", $("iniQol").checked)]);
+    await loadEnhance();
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+    await loadEnhance();
+  }
+};
 
 // ── 官方物品过滤器 ──
 async function loadFilters() {

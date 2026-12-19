@@ -67,3 +67,55 @@ func TestDeleteFilterRejectsTraversal(t *testing.T) {
 		}
 	}
 }
+
+func TestPerfOverlayIniUpdate(t *testing.T) {
+	raw := "[UI]\nperformance_metrics_graph_mode=all\nperformance_metrics_bars=true\n"
+	out := updateIniValues(raw, map[string]map[string]string{
+		"UI": {
+			"performance_metrics_graph_mode": "single",
+			"performance_metrics_bars":       "false",
+		},
+	})
+	m := parseIniMap(out)
+	if m["UI"]["performance_metrics_graph_mode"] != "single" || m["UI"]["performance_metrics_bars"] != "false" {
+		t.Fatalf("unexpected perf overlay values: %#v", m["UI"])
+	}
+}
+
+func TestMapClearIniUpdate(t *testing.T) {
+	raw := "[UI]\nminimap_geometry_alpha=0.55\nminimap_walkability_alpha=0.55\n"
+	out := updateIniValues(raw, map[string]map[string]string{
+		"UI": {
+			"minimap_geometry_alpha":    "1",
+			"minimap_walkability_alpha": "0.15",
+		},
+	})
+	m := parseIniMap(out)
+	if m["UI"]["minimap_geometry_alpha"] != "1" || m["UI"]["minimap_walkability_alpha"] != "0.15" {
+		t.Fatalf("unexpected minimap values: %#v", m["UI"])
+	}
+}
+
+func TestQolEnhancedIniUpdate(t *testing.T) {
+	raw := "[SOUND]\nmute_in_background=false\n[UI]\nshow_player_mini_life_bar=false\nshow_life_levels=false\nalways_show_sockets=false\nshow_aura_icons=false\n"
+	out := updateIniValues(raw, map[string]map[string]string{
+		"UI": {
+			"show_player_mini_life_bar": "true",
+			"show_life_levels":          "true",
+			"always_show_sockets":       "true",
+			"show_aura_icons":           "true",
+		},
+		"SOUND": {
+			"mute_in_background": "true",
+		},
+	})
+	m := parseIniMap(out)
+	for _, k := range []string{"show_player_mini_life_bar", "show_life_levels", "always_show_sockets", "show_aura_icons"} {
+		if m["UI"][k] != "true" {
+			t.Fatalf("UI.%s = %q, want true", k, m["UI"][k])
+		}
+	}
+	if m["SOUND"]["mute_in_background"] != "true" {
+		t.Fatalf("SOUND.mute_in_background = %q, want true", m["SOUND"]["mute_in_background"])
+	}
+}
