@@ -1,5 +1,6 @@
 # Read-only: extract one file from Content.ggpk into memory and report on it.
 import sys, os, struct, re
+from collections import OrderedDict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poeidx
 
@@ -22,11 +23,18 @@ def murmur64a(data, seed=0x1337B33F):
 
 
 class Store:
-    def __init__(self, target, overlay=None):
+    def __init__(self, target, overlay=None, max_cache_bytes=512 * 1024 * 1024):
         self.g = poeidx.open_archive(target, overlay=overlay)
         idx = poeidx.decompress_bundle(self.g.read_file("Bundles2/_.index.bin"))
         self.bundles, self.files, self.paths = poeidx.parse_index(idx)
-        self.cache = {}
+        self.cache = OrderedDict()
+        self._cache_bytes = 0
+        self._max_cache_bytes = max_cache_bytes
+
+    def bundle_index(self, path):
+        h = murmur64a(path.lower().encode())
+        entry = self.files.get(h)
+        return entry[0] if entry is not None else -1
 
     def get(self, path):
         h = murmur64a(path.lower().encode())
@@ -34,11 +42,19 @@ class Store:
             return None
         bi, off, sz = self.files[h]
         name = self.bundles[bi][0]
-        if name not in self.cache:
-            if self.g.find("Bundles2/" + name + ".bundle.bin") is None:
-                return None  # bundle not stored locally (streamed on demand)
-            self.cache = {name: poeidx.decompress_bundle(self.g.read_file("Bundles2/" + name + ".bundle.bin"))}
-        return self.cache[name][off:off + sz]
+        buf = self.cache.get(name)
+        if buf is not None:
+            self.cache.move_to_end(name)
+            return buf[off:off + sz]
+        if self.g.find("Bundles2/" + name + ".bundle.bin") is None:
+            return None  # bundle not stored locally (streamed on demand)
+        buf = poeidx.decompress_bundle(self.g.read_file("Bundles2/" + name + ".bundle.bin"))
+        self.cache[name] = buf
+        self._cache_bytes += len(buf)
+        while len(self.cache) > 2 and self._cache_bytes > self._max_cache_bytes:
+            _, evicted = self.cache.popitem(last=False)
+            self._cache_bytes -= len(evicted)
+        return buf[off:off + sz]
 
 
 def cjk_sample(b, n=12):

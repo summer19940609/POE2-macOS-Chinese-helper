@@ -1,0 +1,717 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+// PatchOpts 控制简中补丁的可选外观与文本增强开关，保存在 config.json 中。
+type PatchOpts struct {
+	FontBold       bool   `json:"fontBold"`       // 使用游戏自带 NotoSansSC-SemiBold.ttf
+	QuestFont      string `json:"questFont"`      // std (32/29) | large (38/36) | xl (42/38)
+	MarkMainQuests bool   `json:"markMainQuests"` // 主线任务标题前追加 ★★
+	Glossary       bool   `json:"glossary"`       // 启用可选台译→国服常用术语微调
+}
+
+type appConfig struct {
+	Path string    `json:"Path"`
+	Opts PatchOpts `json:"Opts"`
+}
+
+func defaultPatchOpts() PatchOpts {
+	return PatchOpts{
+		FontBold:       false,
+		QuestFont:      "large",
+		MarkMainQuests: true,
+		Glossary:       false,
+	}
+}
+
+func normalizePatchOpts(o PatchOpts) PatchOpts {
+	switch o.QuestFont {
+	case "std", "large", "xl":
+	default:
+		o.QuestFont = "large"
+	}
+	return o
+}
+
+func loadAppConfig() appConfig {
+	cfg := appConfig{Opts: defaultPatchOpts()}
+	b, err := os.ReadFile(cfgFile())
+	if err != nil {
+		return cfg
+	}
+	// 先探测 Opts 字段是否存在，兼容旧版仅包含 Path 的 config.json
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(b, &raw) != nil {
+		return cfg
+	}
+	if _, hasOpts := raw["Opts"]; !hasOpts {
+		var old struct{ Path string }
+		if json.Unmarshal(b, &old) == nil {
+			cfg.Path = old.Path
+		}
+		return cfg
+	}
+	_ = json.Unmarshal(b, &cfg)
+	cfg.Opts = normalizePatchOpts(cfg.Opts)
+	return cfg
+}
+
+func saveAppConfig(cfg appConfig) error {
+	cfg.Opts = normalizePatchOpts(cfg.Opts)
+	if err := os.MkdirAll(filepath.Dir(cfgFile()), 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(cfgFile(), append(b, '\n'), 0o644)
+}
+
+func (s *Svc) GetOpts() PatchOpts {
+	return loadAppConfig().Opts
+}
+
+func (s *Svc) SaveOpts(o PatchOpts) error {
+	cfg := loadAppConfig()
+	cfg.Opts = normalizePatchOpts(o)
+	return saveAppConfig(cfg)
+}
+
+func patchOptsArgs(o PatchOpts, sc bool) []string {
+	o = normalizePatchOpts(o)
+	if !sc {
+		return nil
+	}
+	args := []string{"--sc", "--quest-font", o.QuestFont}
+	if o.FontBold {
+		args = append(args, "--font-bold")
+	}
+	if !o.MarkMainQuests {
+		args = append(args, "--no-mark-main-quests")
+	}
+	if o.Glossary {
+		args = append(args, "--poe2-glossary")
+	}
+	return args
+}
+
+// ── 游戏 .ini 配置：画面预设 & 中英双语显示 ──
+
+type GameIniInfo struct {
+	Exists         bool   `json:"exists"`
+	Path           string `json:"path"`
+	HasBackup      bool   `json:"hasBackup"`
+	Width          string `json:"width"`
+	Height         string `json:"height"`
+	Upscale        string `json:"upscale"`
+	UpscaleQuality string `json:"upscaleQuality"`
+	Screenspace    string `json:"screenspace"`
+	TexFilter      string `json:"texFilter"`
+	ChatFont       string `json:"chatFont"`
+	EngItems       bool   `json:"engItems"`
+	EngSkills      bool   `json:"engSkills"`
+	Running        bool   `json:"running"`
+}
+
+func gameIniPath(g string) string {
+	if g == "" {
+		return ""
+	}
+	p := filepath.Join(g, "Preferences/poe2_production_Config.ini")
+	if fileExists(p) {
+		return p
+	}
+	alt := filepath.Join(home(), "Library/Application Support/Path of Exile 2/Preferences/poe2_production_Config.ini")
+	if gameMode(g) == "standalone" && fileExists(alt) {
+		return alt
+	}
+	return p
+}
+
+func iniBackupPath(ini string) string {
+	return ini + ".poe2zh.bak"
+}
+
+func parseIniMap(raw string) map[string]map[string]string {
+	res := map[string]map[string]string{}
+	sec := ""
+	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") && len(t) > 2 {
+			sec = t[1 : len(t)-1]
+			if _, ok := res[sec]; !ok {
+				res[sec] = map[string]string{}
+			}
+			continue
+		}
+		if sec != "" {
+			if idx := strings.IndexByte(line, '='); idx > 0 {
+				k := strings.TrimSpace(line[:idx])
+				v := strings.TrimSpace(line[idx+1:])
+				res[sec][k] = v
+			}
+		}
+	}
+	return res
+}
+
+func updateIniValues(raw string, updates map[string]map[string]string) string {
+	nl := "\n"
+	if strings.Contains(raw, "\r\n") {
+		nl = "\r\n"
+	}
+	trailing := strings.HasSuffix(raw, "\n")
+	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
+	if trailing && len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+
+	// 记录已写入的键，若原文件缺少某键则追加到对应 section 末尾
+	written := map[string]map[string]bool{}
+	for sec, kv := range updates {
+		written[sec] = map[string]bool{}
+		for k := range kv {
+			written[sec][k] = false
+		}
+	}
+
+	flushMissing := func(out *[]string, sec string) {
+		kv, ok := updates[sec]
+		if !ok {
+			return
+		}
+		keys := make([]string, 0, len(kv))
+		for k := range kv {
+			if !written[sec][k] {
+				keys = append(keys, k)
+			}
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			*out = append(*out, k+"="+kv[k])
+			written[sec][k] = true
+		}
+	}
+
+	var out []string
+	curSec := ""
+	for _, line := range lines {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") && len(t) > 2 {
+			if curSec != "" {
+				flushMissing(&out, curSec)
+			}
+			curSec = t[1 : len(t)-1]
+			out = append(out, line)
+			continue
+		}
+		if curSec != "" {
+			if kv, ok := updates[curSec]; ok {
+				if idx := strings.IndexByte(line, '='); idx > 0 {
+					k := strings.TrimSpace(line[:idx])
+					if nv, hit := kv[k]; hit {
+						out = append(out, k+"="+nv)
+						written[curSec][k] = true
+						continue
+					}
+				}
+			}
+		}
+		out = append(out, line)
+	}
+	if curSec != "" {
+		flushMissing(&out, curSec)
+	}
+	// 原文件完全缺少的 section 追加到文末
+	secs := make([]string, 0, len(updates))
+	for sec := range updates {
+		secs = append(secs, sec)
+	}
+	sort.Strings(secs)
+	for _, sec := range secs {
+		need := false
+		for _, done := range written[sec] {
+			if !done {
+				need = true
+				break
+			}
+		}
+		if need {
+			out = append(out, "["+sec+"]")
+			flushMissing(&out, sec)
+		}
+	}
+	res := strings.Join(out, nl)
+	if trailing {
+		res += nl
+	}
+	return res
+}
+
+func (s *Svc) GetGameIni() GameIniInfo {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	p := gameIniPath(g)
+	in := GameIniInfo{Path: p, Running: gameRunning()}
+	if p == "" || !fileExists(p) {
+		return in
+	}
+	in.Exists = true
+	in.HasBackup = fileExists(iniBackupPath(p))
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return in
+	}
+	m := parseIniMap(string(b))
+	in.Width = m["DISPLAY"]["resolution_width"]
+	in.Height = m["DISPLAY"]["resolution_height"]
+	in.Upscale = m["DISPLAY"]["upscale"]
+	in.UpscaleQuality = m["DISPLAY"]["upscale_quality"]
+	in.Screenspace = m["DISPLAY"]["screenspace_effects"]
+	in.TexFilter = m["DISPLAY"]["texture_filtering"]
+	in.ChatFont = m["UI"]["chat_box_font_size"]
+	in.EngItems = strings.EqualFold(m["UI"]["show_english_item_names"], "true")
+	in.EngSkills = strings.EqualFold(m["UI"]["show_english_skill_names"], "true")
+	return in
+}
+
+func (s *Svc) editGameIni(fn func(raw string) (string, string, error)) (string, error) {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return "", errors.New("还没有找到游戏目录")
+	}
+	if gameRunning() {
+		return "", errors.New("请先完全退出游戏（Cmd+Q）再修改配置，否则游戏退出时会覆盖")
+	}
+	p := gameIniPath(g)
+	if !fileExists(p) {
+		return "", errors.New("找不到 poe2_production_Config.ini（请先启动过一次游戏）")
+	}
+	bak := iniBackupPath(p)
+	if !fileExists(bak) {
+		if err := copyFileAtomic(p, bak); err != nil {
+			return "", fmt.Errorf("备份原配置失败：%v", err)
+		}
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", err
+	}
+	next, msg, err := fn(string(b))
+	if err != nil {
+		return "", err
+	}
+	tmp := p + ".poe2zh.tmp"
+	if err := os.WriteFile(tmp, []byte(next), 0o644); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, p); err != nil {
+		os.Remove(tmp)
+		return "", err
+	}
+	return msg, nil
+}
+
+func (s *Svc) ApplyIniPreset(preset string) (string, error) {
+	if preset == "restore" {
+		s.mu.Lock()
+		g := s.path
+		s.mu.Unlock()
+		if !validGame(g) {
+			return "", errors.New("还没有找到游戏目录")
+		}
+		if gameRunning() {
+			return "", errors.New("请先完全退出游戏（Cmd+Q）再恢复配置")
+		}
+		p := gameIniPath(g)
+		bak := iniBackupPath(p)
+		if !fileExists(bak) {
+			return "", errors.New("尚未创建 .poe2zh.bak 备份")
+		}
+		if err := copyFileAtomic(bak, p); err != nil {
+			return "", err
+		}
+		return "✅ 已恢复 poe2_production_Config.ini 到初次修改前的备份。", nil
+	}
+	var updates map[string]map[string]string
+	var label string
+	switch preset {
+	case "fps60":
+		label = "保 60 帧（1920×1080 + MetalFX Quality + 关闭屏幕空间特效）"
+		updates = map[string]map[string]string{
+			"DISPLAY": {
+				"resolution_width":    "1920",
+				"resolution_height":   "1080",
+				"upscale":             "MetalFX",
+				"upscale_quality":     "Quality",
+				"screenspace_effects": "0",
+				"texture_filtering":   "4",
+			},
+		}
+	case "sharp2k":
+		label = "清晰 2K（2560×1440 + MetalFX Balanced + 关闭屏幕空间特效）"
+		updates = map[string]map[string]string{
+			"DISPLAY": {
+				"resolution_width":    "2560",
+				"resolution_height":   "1440",
+				"upscale":             "MetalFX",
+				"upscale_quality":     "Balanced",
+				"screenspace_effects": "0",
+				"texture_filtering":   "4",
+			},
+		}
+	default:
+		return "", errors.New("未知预设：" + preset)
+	}
+	return s.editGameIni(func(raw string) (string, string, error) {
+		return updateIniValues(raw, updates), "✅ 已应用画面预设：" + label, nil
+	})
+}
+
+func (s *Svc) SetBilingual(items, skills bool) (string, error) {
+	bstr := func(v bool) string {
+		if v {
+			return "true"
+		}
+		return "false"
+	}
+	return s.editGameIni(func(raw string) (string, string, error) {
+		next := updateIniValues(raw, map[string]map[string]string{
+			"UI": {
+				"show_english_item_names":  bstr(items),
+				"show_english_skill_names": bstr(skills),
+			},
+		})
+		return next, fmt.Sprintf("✅ 已更新双语显示：物品英文=%v，技能英文=%v（重启游戏生效）", items, skills), nil
+	})
+}
+
+// ── 官方物品过滤器（.filter）管理 ──
+
+type FilterItem struct {
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	ModTime string `json:"modTime"`
+}
+
+var neverSinkTiers = map[string]bool{
+	"0-SOFT":             true,
+	"1-REGULAR":          true,
+	"2-SEMI-STRICT":      true,
+	"3-STRICT":           true,
+	"4-VERY-STRICT":      true,
+	"5-UBER-STRICT":      true,
+	"6-UBER-PLUS-STRICT": true,
+}
+
+func filtersDir(g string) string {
+	return filepath.Join(g, "Preferences/ItemFilters")
+}
+
+func (s *Svc) ListFilters() ([]FilterItem, error) {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return nil, nil
+	}
+	dir := filtersDir(g)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []FilterItem{}, nil
+		}
+		return nil, err
+	}
+	var out []FilterItem
+	for _, e := range ents {
+		if e.IsDir() || strings.HasPrefix(e.Name(), "._") || !strings.HasSuffix(strings.ToLower(e.Name()), ".filter") {
+			continue
+		}
+		st, err := e.Info()
+		if err != nil {
+			continue
+		}
+		out = append(out, FilterItem{
+			Name:    e.Name(),
+			Size:    st.Size(),
+			ModTime: formatLocalTime(st.ModTime()),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+func (s *Svc) OpenFiltersDir() error {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return errors.New("还没有找到游戏目录")
+	}
+	dir := filtersDir(g)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return exec.Command("/usr/bin/open", dir).Start()
+}
+
+func (s *Svc) ImportFilter(ctx context.Context) (string, error) {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return "", errors.New("还没有找到游戏目录")
+	}
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+		Parent:  mygo.CallerWindow(ctx),
+		Title:   "导入 PoE 2 物品过滤器",
+		Message: "请选择 .filter 文件（将复制到 Preferences/ItemFilters/）",
+	})
+	if err != nil {
+		return "", err
+	}
+	if len(paths) == 0 {
+		return "", nil
+	}
+	src := paths[0]
+	name := filepath.Base(src)
+	if !strings.HasSuffix(strings.ToLower(name), ".filter") {
+		return "", errors.New("请选择后缀为 .filter 的文件")
+	}
+	st, err := os.Stat(src)
+	if err != nil || st.Size() == 0 || st.Size() > 5<<20 {
+		return "", errors.New("过滤器文件为空或超过 5 MB")
+	}
+	dst := filepath.Join(filtersDir(g), name)
+	if err := copyFileAtomic(src, dst); err != nil {
+		return "", err
+	}
+	return "✅ 已导入过滤器：" + name + "（进游戏 Esc → 选项 → 界面 → 物品过滤器 选择）", nil
+}
+
+func (s *Svc) DownloadNeverSink(tier string) (string, error) {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return "", errors.New("还没有找到游戏目录")
+	}
+	tier = strings.TrimSpace(tier)
+	if !neverSinkTiers[tier] {
+		return "", errors.New("不支持的 NeverSink 档位：" + tier)
+	}
+	filename := "NeverSink's filter 2 - " + tier + ".filter"
+	rawURL := "https://raw.githubusercontent.com/NeverSinkDev/NeverSink-Filter-for-PoE2/main/" + url.PathEscape(filename)
+	req, err := http.NewRequest("GET", rawURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "poe2zh-helper/"+version)
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	if err != nil {
+		return "", fmt.Errorf("下载失败（检查网络/代理）：%v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return "", fmt.Errorf("下载失败（HTTP %d）", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 5<<20+1))
+	if err != nil {
+		return "", err
+	}
+	if len(data) == 0 || len(data) > 5<<20 {
+		return "", errors.New("下载内容异常（空文件或超过 5 MB）")
+	}
+	txt := string(data)
+	if !strings.Contains(txt, "Show") && !strings.Contains(txt, "Hide") {
+		return "", errors.New("下载内容不是有效的 PoE 2 过滤器")
+	}
+	dst := filepath.Join(filtersDir(g), filename)
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return "", err
+	}
+	tmp := dst + ".poe2zh.tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, dst); err != nil {
+		os.Remove(tmp)
+		return "", err
+	}
+	return fmt.Sprintf("✅ 已下载并安装：%s（%.0f KB）。进游戏 Esc → 选项 → 界面 → 物品过滤器 选择。", filename, float64(len(data))/1024), nil
+}
+
+func (s *Svc) DeleteFilter(name string) error {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return errors.New("还没有找到游戏目录")
+	}
+	if name == "" || filepath.Base(name) != name || !strings.HasSuffix(strings.ToLower(name), ".filter") {
+		return errors.New("无效的过滤器文件名")
+	}
+	return os.Remove(filepath.Join(filtersDir(g), name))
+}
+
+// ── 一键日志体检 ──
+
+var reDiagTime = regexp.MustCompile(`Path of Exile 2-(\d{4}-\d{2}-\d{2}-\d{6})`)
+
+func readTailBytes(path string, maxBytes int64) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	off := st.Size() - maxBytes
+	if off < 0 {
+		off = 0
+	}
+	if _, err := f.Seek(off, io.SeekStart); err != nil {
+		return "", err
+	}
+	b, err := io.ReadAll(f)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func (s *Svc) DiagnoseLogs() ([]string, error) {
+	s.mu.Lock()
+	g := s.path
+	st := s.state
+	s.mu.Unlock()
+	if !validGame(g) {
+		return nil, errors.New("还没有找到游戏目录")
+	}
+	var out []string
+	mode := gameMode(g)
+	out = append(out, fmt.Sprintf("开始体检：%s 模式 · 状态=%s · 助手=v%s", mode, st, version))
+
+	// 1. 备份与指纹
+	if mode == "steam" {
+		bakDir := filepath.Join(g, steamBackupDir)
+		bm, err := readSteamManifest(filepath.Join(bakDir, "manifest.json"))
+		if err != nil {
+			out = append(out, "⚠️ Steam 原版备份不存在（首次汉化时会自动创建）")
+		} else {
+			local, _, _ := steamBuildVer(g)
+			ov := officialVer(g)
+			out = append(out, fmt.Sprintf("  备份 Build：%s · 当前 Steam Build：%s · 目标分包：%s", ov, "Build "+local, bm.HostBundle))
+			if ok, reason := steamBackupFilesMatchPatched(g, bakDir, bm); ok {
+				out = append(out, "  补丁指纹：正常（"+reason+"）")
+			} else if st == "EN" {
+				out = append(out, "  补丁指纹：当前为英文原版")
+			} else {
+				out = append(out, "⚠️ 补丁指纹提示："+reason)
+			}
+		}
+	}
+
+	// 2. 最近一次汉化日志
+	if b, err := os.ReadFile(logPath()); err != nil {
+		out = append(out, "  最近一次汉化日志：暂无")
+	} else {
+		lst, _ := os.Stat(logPath())
+		when := ""
+		if lst != nil {
+			when = formatLocalTime(lst.ModTime())
+		}
+		txt := string(b)
+		verdict := "未见 OVERALL 结论"
+		if strings.Contains(txt, "OVERALL: PASS") {
+			verdict = "OVERALL: PASS"
+		} else if strings.Contains(txt, "OVERALL: FAIL") {
+			verdict = "OVERALL: FAIL"
+		}
+		out = append(out, fmt.Sprintf("  最近汉化日志（%s）：%s", when, verdict))
+		for _, ln := range strings.Split(txt, "\n") {
+			ln = strings.TrimSpace(ln)
+			if strings.Contains(ln, "opencc t2s chars") || strings.Contains(ln, "0 corrupted") || strings.Contains(ln, "main quests marked") || strings.Contains(ln, "Quest Tracker fonts") {
+				out = append(out, "  "+ln)
+			}
+		}
+	}
+
+	// 3. Client.txt 尾部错误统计
+	clientLog := filepath.Join(g, "Cache/Logs/Client.txt")
+	if tail, err := readTailBytes(clientLog, 512<<10); err != nil {
+		out = append(out, "  Client.txt：未找到")
+	} else {
+		cWstr := strings.Count(tail, "Unable to convert wstring to string")
+		cGen := strings.Count(tail, "[Failed to generate message]")
+		cEpk := strings.Count(tail, "Using fallback EPK file")
+		cNet := strings.Count(tail, "DeserialisationFailure")
+		if cWstr == 0 && cGen == 0 && cEpk == 0 && cNet == 0 {
+			out = append(out, "  Client.txt 尾部 512 KB：未发现异常错误")
+		} else {
+			if cWstr > 0 || cGen > 0 || cEpk > 0 {
+				out = append(out, fmt.Sprintf("⚠️ Client.txt 检测到资源/编码错误：wstring=%d，FailedMsg=%d，MissingEPK=%d（建议用最新版重打简中）", cWstr, cGen, cEpk))
+			}
+			if cNet > 0 {
+				out = append(out, fmt.Sprintf("⚠️ Client.txt 检测到已知 Mac 聊天反序列化错误：%d 次（建议游戏内输入 /dnd）", cNet))
+			}
+		}
+	}
+
+	// 4. 最近崩溃报告
+	diagDir := filepath.Join(home(), "Library/Logs/DiagnosticReports")
+	if ents, err := os.ReadDir(diagDir); err == nil {
+		var reports []string
+		for _, e := range ents {
+			if strings.HasPrefix(e.Name(), "Path of Exile 2-") && strings.HasSuffix(e.Name(), ".ips") {
+				reports = append(reports, e.Name())
+			}
+		}
+		sort.Strings(reports)
+		if len(reports) == 0 {
+			out = append(out, "  崩溃报告：无")
+		} else {
+			last := reports[len(reports)-1]
+			label := last
+			if m := reDiagTime.FindStringSubmatch(last); m != nil {
+				label = m[1]
+			}
+			out = append(out, fmt.Sprintf("  崩溃报告：共 %d 份，最新为 %s", len(reports), label))
+		}
+	}
+
+	// 5. 当前 .ini 与过滤器概况
+	ini := s.GetGameIni()
+	if ini.Exists {
+		out = append(out, fmt.Sprintf("  画面配置：%s×%s · %s (%s) · 屏幕空间特效=%s · 物品英文=%v · 技能英文=%v", ini.Width, ini.Height, ini.Upscale, ini.UpscaleQuality, ini.Screenspace, ini.EngItems, ini.EngSkills))
+	}
+	if fs, err := s.ListFilters(); err == nil {
+		out = append(out, fmt.Sprintf("  物品过滤器：已安装 %d 个（%s）", len(fs), filtersDir(g)))
+	}
+	out = append(out, "✅ 体检完成（纯只读检查，未改动任何文件）。")
+	return out, nil
+}

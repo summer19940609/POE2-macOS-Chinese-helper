@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"testing"
@@ -65,9 +66,18 @@ func TestSteamBuildVerAndAtomicCopy(t *testing.T) {
 	if !steamHasNewerGGG("", "1.0.0.4", updatedAt, newMod) {
 		t.Fatal("newer server patch timestamp should trigger newer")
 	}
-	// Saved officialGGG version older than serverVer => newer
-	if !steamHasNewerGGG("1.0.0.3.3", "1.0.0.4", updatedAt, oldMod) {
-		t.Fatal("higher serverVer than saved officialGGG should trigger newer")
+	// Saved officialGGG version older than serverVer => newer ONLY when backup build matches current build
+	effSame := steamEffectiveOfficialGGG("Build 27353744", "Build 27353744", "1.0.0.3.3")
+	if !steamHasNewerGGG(effSame, "1.0.0.4", updatedAt, oldMod) {
+		t.Fatal("higher serverVer than matching-build officialGGG should trigger newer")
+	}
+	// Steam already updated to a newer build while backup still holds an older build => stale officialGGG must be ignored
+	effStale := steamEffectiveOfficialGGG("Build 27464856", "Build 27379638", "1.0.0.4")
+	if effStale != "" {
+		t.Fatalf("expected stale officialGGG to be ignored, got %q", effStale)
+	}
+	if steamHasNewerGGG(effStale, "1.0.0.5.2", updatedAt, oldMod) {
+		t.Fatal("stale backup ggg_version must not false-positive after Steam updates to a new build")
 	}
 
 	src := filepath.Join(tmp, "src.bin")
@@ -79,5 +89,68 @@ func TestSteamBuildVerAndAtomicCopy(t *testing.T) {
 	got, err := os.ReadFile(dst)
 	if err != nil || string(got) != "hello-poe2" {
 		t.Fatalf("copied content mismatch: %q, err=%v", got, err)
+	}
+}
+
+func makeFakeBundle(chunkMagic byte, chunkMagic2 byte) []byte {
+	headLen := uint32(52)
+	buf := make([]byte, 12+int(headLen)+4)
+	binary.LittleEndian.PutUint32(buf[8:12], headLen)
+	buf[12+headLen] = chunkMagic
+	buf[12+headLen+1] = chunkMagic2
+	return buf
+}
+
+func TestSteamBackupFilesMatchPatched(t *testing.T) {
+	tmp := t.TempDir()
+	bakDir := filepath.Join(tmp, steamBackupDir)
+	rel := "Bundles2/_.index.bin"
+	liveFile := filepath.Join(tmp, filepath.FromSlash(rel))
+	bakFile := filepath.Join(bakDir, filepath.FromSlash(rel))
+	os.MkdirAll(filepath.Dir(liveFile), 0o755)
+	os.MkdirAll(filepath.Dir(bakFile), 0o755)
+
+	rawPatched := makeFakeBundle(0xcc, 0x06)
+	os.WriteFile(liveFile, rawPatched, 0o644)
+	os.WriteFile(bakFile, makeFakeBundle(0x8c, 0x06), 0o644)
+	os.WriteFile(filepath.Join(bakDir, "manifest.json"), []byte(`{"host_bundle":"x","files":["Bundles2/_.index.bin"]}`), 0o644)
+	m := steamManifest{HostBundle: "x", Files: []string{rel}}
+
+	// 1. Legacy backup (no patched_state.json): raw uncompressed bundle + untouched mtime => OK
+	if ok, why := steamBackupFilesMatchPatched(tmp, bakDir, m); !ok {
+		t.Fatalf("expected legacy raw bundle match, got false: %s", why)
+	}
+
+	// 2. Legacy backup with newer live mtime => reject
+	future := time.Now().Add(2 * time.Minute)
+	os.Chtimes(liveFile, future, future)
+	if ok, _ := steamBackupFilesMatchPatched(tmp, bakDir, m); ok {
+		t.Fatal("expected legacy check to reject newer mtime")
+	}
+
+	// 3. Legacy backup with non-raw (Kraken-compressed) bundle => reject
+	past := time.Now().Add(-10 * time.Second)
+	os.WriteFile(liveFile, makeFakeBundle(0x8c, 0x06), 0o644)
+	os.Chtimes(liveFile, past, past)
+	if ok, _ := steamBackupFilesMatchPatched(tmp, bakDir, m); ok {
+		t.Fatal("expected legacy check to reject non-raw bundle")
+	}
+
+	// 4. With patched_state.json: exact SHA-256 match => OK even if mtime changed
+	os.WriteFile(liveFile, rawPatched, 0o644)
+	if err := writeSteamPatchedState(tmp, bakDir, m, "Build 27491293", "1.0.0.5.3"); err != nil {
+		t.Fatalf("writeSteamPatchedState err: %v", err)
+	}
+	os.Chtimes(liveFile, future, future)
+	if ok, why := steamBackupFilesMatchPatched(tmp, bakDir, m); !ok {
+		t.Fatalf("expected SHA-256 match to succeed, got false: %s", why)
+	}
+
+	// 5. Modify live file bytes => SHA-256 mismatch => reject
+	tampered := append([]byte(nil), rawPatched...)
+	tampered[len(tampered)-1] ^= 0xff
+	os.WriteFile(liveFile, tampered, 0o644)
+	if ok, _ := steamBackupFilesMatchPatched(tmp, bakDir, m); ok {
+		t.Fatal("expected SHA-256 mismatch to reject modified live file")
 	}
 }

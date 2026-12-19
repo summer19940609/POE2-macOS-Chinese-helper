@@ -1,0 +1,22 @@
+# Optional PoE2 Taiwan-to-Mainland term adjustments (applied after OpenCC T2S).
+# Every entry MUST preserve exact UTF-16LE byte length.
+流亡黯道	流放之路
+丝克玛	塞凯玛
+连结	链接
+筛选器	过滤器
+解析度	分辨率
+全萤幕	全屏幕
+滑鼠	鼠标
+伺服器	服务器
+视窗	窗口
+效能	性能
+贴上	粘贴
+搜寻	搜索
+资讯	信息
+讯息	消息
+帐号	账号
+设定	设置
+机率	几率
+影格率	帧率
+软体	软件
+硬体	硬件

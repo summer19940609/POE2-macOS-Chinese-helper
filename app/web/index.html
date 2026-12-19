@@ -7,58 +7,46 @@
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f6f4ef;
+    --bg: #f5f7fb;
     --surface: #ffffff;
-    --surface-sub: #faf9f6;
-    --border: #e5dfd5;
-    --border-strong: #cfc6b8;
-    --ink: #221e1a;
-    --ink-2: #5e564c;
-    --ink-3: #8c8377;
-    --accent: #d96b27;
-    --accent-hover: #c35b1b;
-    --accent-soft: #fdf3eb;
-    --accent-line: #f0c9ad;
-    --jade: #157347;
-    --jade-soft: #eaf7f0;
-    --jade-hover: #dcf1e5;
-    --jade-line: #a9dec1;
-    --blue: #2563eb;
-    --blue-soft: #eff6ff;
-    --blue-line: #bfdbfe;
-    --red: #c53030;
+    --surface-sub: #f8fafc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --ink: #0f172a;
+    --ink-2: #475569;
+    --ink-3: #94a3b8;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-soft: #eff6ff;
+    --accent-soft-hover: #dbeafe;
+    --accent-line: #bfdbfe;
+    --red: #dc2626;
     --red-soft: #fef2f2;
     --red-line: #fecaca;
-    --shadow: 0 1px 2px rgba(34, 30, 26, .04), 0 8px 24px -8px rgba(34, 30, 26, .07);
+    --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -10px rgba(15, 23, 42, .08);
     --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
     --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #1e1c1a;
-      --surface: #282522;
-      --surface-sub: #22201d;
-      --border: #3a3530;
-      --border-strong: #504941;
-      --ink: #f3efe9;
-      --ink-2: #b8afa3;
-      --ink-3: #887f74;
-      --accent: #e07b39;
-      --accent-hover: #ea8c4e;
-      --accent-soft: rgba(224, 123, 57, .16);
-      --accent-line: rgba(224, 123, 57, .38);
-      --jade: #5ad494;
-      --jade-soft: rgba(90, 212, 148, .14);
-      --jade-hover: rgba(90, 212, 148, .22);
-      --jade-line: rgba(90, 212, 148, .35);
-      --blue: #7eb0ff;
-      --blue-soft: rgba(126, 176, 255, .14);
-      --blue-line: rgba(126, 176, 255, .34);
-      --red: #ff8585;
-      --red-soft: rgba(255, 133, 133, .14);
-      --red-line: rgba(255, 133, 133, .36);
-      --shadow: 0 2px 12px rgba(0, 0, 0, .24);
+      --bg: #0f172a;
+      --surface: #162033;
+      --surface-sub: #131c2e;
+      --border: #243247;
+      --border-strong: #334663;
+      --ink: #f1f5f9;
+      --ink-2: #cbd5e1;
+      --ink-3: #64748b;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --accent-soft: rgba(59, 130, 246, .16);
+      --accent-soft-hover: rgba(59, 130, 246, .24);
+      --accent-line: rgba(96, 165, 250, .35);
+      --red: #f87171;
+      --red-soft: rgba(248, 113, 113, .14);
+      --red-line: rgba(248, 113, 113, .32);
+      --shadow: 0 2px 14px rgba(0, 0, 0, .28);
     }
   }
 
@@ -145,7 +133,7 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--red);
+    background: var(--accent);
   }
 
   /* ── 状态卡片 ── */
@@ -188,9 +176,9 @@
     color: var(--ink-2);
     white-space: nowrap;
   }
-  .pill.steam { color: var(--blue); background: var(--blue-soft); border-color: var(--blue-line); }
+  .pill.steam,
   .pill.standalone { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
-  .pill.run { color: var(--red); background: var(--red-soft); border-color: var(--red-line); }
+  .pill.run { color: var(--ink-2); background: var(--surface-sub); border-color: var(--border-strong); }
 
   .state-line {
     display: flex;
@@ -198,6 +186,34 @@
     justify-content: space-between;
     gap: 10px;
   }
+  .seg {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--surface-sub);
+    border: 1px solid var(--border);
+    gap: 2px;
+    flex: none;
+  }
+  .seg button {
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font: 600 12px/1 var(--sans);
+    padding: 6px 11px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background .15s, color .15s, box-shadow .15s;
+    white-space: nowrap;
+  }
+  .seg button:hover:not(:disabled):not(.on) { color: var(--ink); }
+  .seg button.on {
+    background: var(--surface);
+    color: var(--accent);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+  }
+  .seg button:disabled { opacity: .45; cursor: not-allowed; }
   .state-badge {
     display: inline-flex;
     align-items: center;
@@ -213,8 +229,9 @@
     background: currentColor;
     flex: none;
   }
-  .state-badge.zh { color: var(--jade); }
-  .state-badge.en { color: var(--blue); }
+  .state-badge.zh,
+  .state-badge.zhs { color: var(--accent); }
+  .state-badge.en { color: var(--ink); }
   .state-badge.unk { color: var(--red); }
 
   .gamever {
@@ -241,13 +258,36 @@
   }
 
   .dir-strip {
-    padding: 10px 16px;
+    padding: 9px 16px;
     background: var(--surface-sub);
     border-top: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+  }
+  .dir-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-3);
+    white-space: nowrap;
+    flex: none;
+  }
+  .bak-tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex: none;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-3);
+  }
+  .bak-tag.ok {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
   }
   .path {
     font: 11.5px/1.4 var(--mono);
@@ -308,13 +348,13 @@
 
   .btn.launch {
     height: 44px;
-    background: var(--jade-soft);
-    border-color: var(--jade-line);
-    color: var(--jade);
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+    color: var(--accent);
   }
   .btn.launch:hover:not(:disabled) {
-    background: var(--jade-hover);
-    border-color: var(--jade);
+    background: var(--accent-soft-hover);
+    border-color: var(--accent);
   }
 
   .btn.xs {
@@ -333,12 +373,12 @@
 
   .sub-row { display: flex; justify-content: center; }
 
-  /* ── 终端命令行输出面板（高对比度、高可见性）── */
+  /* ── 终端命令行输出面板（蓝白克制风格 + 高可读性）── */
   .log-card {
-    background: #16191f;
-    border: 1px solid #2b313c;
+    background: #0f172a;
+    border: 1px solid #1e293b;
     border-radius: 12px;
-    box-shadow: 0 4px 18px -6px rgba(15, 18, 24, .28);
+    box-shadow: 0 4px 18px -6px rgba(15, 23, 42, .22);
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -346,8 +386,8 @@
     overflow: hidden;
   }
   .log-head {
-    background: #20242d;
-    border-bottom: 1px solid #2b313c;
+    background: #162033;
+    border-bottom: 1px solid #243247;
     padding: 8px 12px;
     display: flex;
     align-items: center;
@@ -357,27 +397,18 @@
   .term-left {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
   }
-  .term-dots {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
+  .term-mark {
+    font: 700 12px/1 var(--mono);
+    color: #60a5fa;
     flex: none;
+    user-select: none;
   }
-  .term-dots i {
-    display: block;
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-  }
-  .term-dots i:nth-child(1) { background: #ff5f56; }
-  .term-dots i:nth-child(2) { background: #ffbd2e; }
-  .term-dots i:nth-child(3) { background: #27c93f; }
   .log-title {
     font: 600 12px/1 var(--mono);
-    color: #c9d1d9;
+    color: #e2e8f0;
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -390,29 +421,26 @@
     flex: none;
   }
   .term-copy {
-    border: 1px solid #363d4a;
-    background: #282d38;
-    color: #b8c2cf;
+    border: 1px solid #334155;
+    background: rgba(255, 255, 255, .06);
+    color: #cbd5e1;
     border-radius: 6px;
-    height: 22px;
-    padding: 0 8px;
-    font: 500 11px/1 var(--sans);
+    height: 24px;
+    padding: 0 10px;
+    font: 500 11.5px/1 var(--sans);
     cursor: pointer;
     transition: background .15s, color .15s, border-color .15s, opacity .15s;
   }
-  .term-copy:hover:not(:disabled) { background: #323947; color: #f0f6fc; border-color: #4b5566; }
-  .term-copy:disabled { opacity: .45; cursor: not-allowed; }
+  .term-copy:hover:not(:disabled) { background: rgba(255, 255, 255, .14); color: #ffffff; border-color: #475569; }
+  .term-copy:disabled { opacity: .4; cursor: not-allowed; }
   .term-cancel {
-    border: 1px solid #6b2c35;
-    background: #3b1d22;
-    color: #fca5a5;
+    color: #e2e8f0;
   }
-  .term-cancel:hover:not(:disabled) { background: #52242c; color: #fee2e2; border-color: #8f3a46; }
   .spin {
     display: inline-block;
     width: 11px;
     height: 11px;
-    border: 2px solid #f59e0b;
+    border: 2px solid #60a5fa;
     border-right-color: transparent;
     border-radius: 50%;
     animation: r .8s linear infinite;
@@ -421,7 +449,7 @@
 
   .bar {
     height: 2px;
-    background: #262c36;
+    background: #1e293b;
     overflow: hidden;
     display: none;
   }
@@ -429,29 +457,29 @@
   .bar div {
     height: 100%;
     width: 40%;
-    background: #f59e0b;
+    background: #3b82f6;
     animation: slide 1.15s ease-in-out infinite;
   }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
   #log {
     font: 12.5px/1.68 var(--mono);
-    background: #16191f;
+    background: #0f172a;
     padding: 12px 14px;
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     white-space: pre-wrap;
     word-break: break-word;
-    color: #e6edf3;
+    color: #e2e8f0;
     user-select: text;
-    scrollbar-color: #3a4250 #16191f;
+    scrollbar-color: #334155 #0f172a;
     scrollbar-width: thin;
   }
   #log::-webkit-scrollbar { width: 7px; }
-  #log::-webkit-scrollbar-track { background: #16191f; }
-  #log::-webkit-scrollbar-thumb { background: #3a4250; border-radius: 999px; }
-  #log::-webkit-scrollbar-thumb:hover { background: #525d70; }
+  #log::-webkit-scrollbar-track { background: #0f172a; }
+  #log::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+  #log::-webkit-scrollbar-thumb:hover { background: #475569; }
   #log .line {
     padding-left: 16px;
     text-indent: -16px;
@@ -462,16 +490,16 @@
     font-weight: 700;
     user-select: none;
   }
-  #log .line.ok { color: #4ade80; font-weight: 600; }
-  #log .line.ok::before { color: #4ade80; }
-  #log .line.bad { color: #f87171; font-weight: 600; }
-  #log .line.bad::before { color: #f87171; }
-  #log .line.warn { color: #fbbf24; font-weight: 500; }
-  #log .line.warn::before { color: #fbbf24; }
+  #log .line.ok { color: #7dd3fc; font-weight: 600; }
+  #log .line.ok::before { color: #7dd3fc; }
+  #log .line.bad { color: #fca5a5; font-weight: 600; }
+  #log .line.bad::before { color: #fca5a5; }
+  #log .line.warn { color: #cbd5e1; font-weight: 500; }
+  #log .line.warn::before { color: #94a3b8; }
   #log .line.dim { color: #94a3b8; }
   #log .line.dim::before { content: "  "; }
-  #log .line.idle { color: #9ca3af; }
-  #log .line.idle::before { content: "$ "; color: #4ade80; }
+  #log .line.idle { color: #94a3b8; }
+  #log .line.idle::before { content: "$ "; color: #60a5fa; }
   #log .cursor {
     display: inline-block;
     width: 7px;
@@ -498,7 +526,7 @@
     border-radius: 16px;
     background: var(--surface);
     color: var(--ink);
-    box-shadow: 0 22px 54px rgba(24, 20, 15, .18);
+    box-shadow: 0 22px 54px rgba(15, 23, 42, .16);
     width: min(404px, calc(100vw - 36px));
     max-height: calc(100vh - 44px);
     overflow: hidden;
@@ -506,7 +534,7 @@
   dialog[open] { display: flex; flex-direction: column; }
   dialog:modal { overscroll-behavior: contain; }
   dialog::backdrop {
-    background: rgba(24, 20, 15, .34);
+    background: rgba(15, 23, 42, .32);
     backdrop-filter: blur(4px);
     overflow: hidden;
     overscroll-behavior: contain;
@@ -578,6 +606,161 @@
     color: var(--ink-2);
   }
   .upd-prog-text.bad { color: var(--red); font-weight: 500; }
+
+  /* ── 顶部 3-Tab 分栏（蓝白克制风格）── */
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    gap: 3px;
+  }
+  .tabs button {
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font: 600 13px/1 var(--sans);
+    height: 32px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .tabs button:hover:not(.on) { background: var(--surface-sub); color: var(--ink); }
+  .tabs button.on { background: var(--accent-soft); color: var(--accent); }
+  .pane { display: flex; flex-direction: column; gap: 12px; }
+  .pane[hidden] { display: none; }
+
+  /* ── 增强 / 过滤器设置卡片 ── */
+  .panel-sec { padding: 13px 16px; border-top: 1px solid var(--border); }
+  .panel-sec:first-child { border-top: 0; }
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .sec-title { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+  .sec-note { font-size: 11.5px; color: var(--ink-3); }
+  .opt-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+  }
+  .opt-label { font-size: 13px; color: var(--ink); }
+  .opt-sub { display: block; font-size: 11.5px; color: var(--ink-3); margin-top: 1px; }
+  .sw {
+    position: relative;
+    display: inline-block;
+    width: 38px;
+    height: 22px;
+    flex: none;
+  }
+  .sw input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .sw span {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--border-strong);
+    cursor: pointer;
+    transition: background .16s;
+  }
+  .sw span::before {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .18);
+    transition: transform .16s;
+  }
+  .sw input:checked + span { background: var(--accent); }
+  .sw input:checked + span::before { transform: translateX(16px); }
+  .sw input:disabled + span { opacity: .45; cursor: not-allowed; }
+  .preset-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .ini-summary {
+    font: 11.5px/1.5 var(--mono);
+    color: var(--ink-2);
+    background: var(--surface-sub);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+  }
+  .filter-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sel {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font: 500 12.5px/1 var(--sans);
+    padding: 0 10px;
+  }
+  .filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 9px;
+    flex-wrap: wrap;
+  }
+  .filter-list {
+    max-height: 170px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .filter-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-sub);
+  }
+  .filter-name {
+    font: 500 12px/1.3 var(--mono);
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+    min-width: 0;
+  }
+  .filter-meta {
+    font-size: 11px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    flex: none;
+  }
+  .filter-empty {
+    font-size: 12px;
+    color: var(--ink-3);
+    text-align: center;
+    padding: 16px 8px;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+  }
 </style>
 </head>
 <body>
@@ -598,48 +781,166 @@
     </div>
   </header>
 
-  <section class="card">
-    <div class="status-body">
-      <div class="status-top">
-        <span class="eyebrow">当前语言</span>
-        <div class="pills">
-          <span class="pill" id="modePill" style="display:none"></span>
-          <span class="pill run" id="running" style="display:none">运行中</span>
+  <nav class="tabs" role="tablist" aria-label="功能分页">
+    <button type="button" id="tabMain" class="on" role="tab" aria-selected="true">汉化</button>
+    <button type="button" id="tabEnhance" role="tab" aria-selected="false">增强</button>
+    <button type="button" id="tabFilter" role="tab" aria-selected="false">过滤器</button>
+  </nav>
+
+  <div class="pane" id="paneMain">
+    <section class="card">
+      <div class="status-body">
+        <div class="status-top">
+          <span class="eyebrow">当前语言</span>
+          <div class="pills">
+            <span class="pill" id="modePill" style="display:none"></span>
+            <span class="pill run" id="running" style="display:none">运行中</span>
+          </div>
+        </div>
+        <div class="state-line">
+          <div class="state-badge" id="state"><span class="state-dot"></span><span id="stateText">识别中…</span></div>
+          <div class="seg" role="group" aria-label="目标汉化语言">
+            <button type="button" id="langZH" class="on">繁中</button>
+            <button type="button" id="langZHS">简中</button>
+          </div>
+        </div>
+        <div class="gamever" id="gamever"></div>
+      </div>
+      <div class="dir-strip">
+        <span class="dir-label">游戏目录</span>
+        <div class="path" id="path">正在识别游戏目录…</div>
+        <div class="dir-btns">
+          <button type="button" class="btn xs" id="choose">更改</button>
+          <button type="button" class="btn xs" id="open">打开</button>
         </div>
       </div>
-      <div class="state-line">
-        <div class="state-badge" id="state"><span class="state-dot"></span><span id="stateText">识别中…</span></div>
+      <div class="dir-strip" id="backupRow">
+        <span class="dir-label">原版备份</span>
+        <span class="bak-tag" id="backupTag">未备份</span>
+        <div class="path" id="backupPath">—</div>
+        <div class="dir-btns">
+          <button type="button" class="btn xs" id="openBackup" disabled>打开</button>
+        </div>
       </div>
-      <div class="gamever" id="gamever"></div>
-    </div>
-    <div class="dir-strip">
-      <div class="path" id="path">正在识别游戏目录…</div>
-      <div class="dir-btns">
-        <button type="button" class="btn xs" id="choose">更改</button>
-        <button type="button" class="btn xs" id="open">打开</button>
-      </div>
-    </div>
-  </section>
+    </section>
 
-  <section class="actions">
-    <div class="action-row">
-      <button type="button" class="btn primary" id="zh">一键汉化</button>
-      <button type="button" class="btn" id="en">还原英文</button>
-    </div>
-    <button type="button" class="btn launch" id="launch"><span id="launchText">进入游戏</span></button>
-    <div class="sub-row" id="v1row" style="display:none">
-      <button type="button" class="btn xs" id="v1">切回上一版繁中（备用）</button>
-    </div>
-  </section>
+    <section class="actions">
+      <div class="action-row">
+        <button type="button" class="btn primary" id="zh">一键汉化</button>
+        <button type="button" class="btn" id="en">还原英文</button>
+      </div>
+      <button type="button" class="btn launch" id="launch"><span id="launchText">进入游戏</span></button>
+      <div class="sub-row" id="v1row" style="display:none">
+        <button type="button" class="btn xs" id="v1">切回上一版繁中（备用）</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="pane" id="paneEnhance" hidden>
+    <section class="card">
+      <div class="panel-sec">
+        <div class="sec-head">
+          <span class="sec-title">简中补丁选项</span>
+          <span class="sec-note">自动保存 · 下次「一键汉化（简中）」生效</span>
+        </div>
+        <div class="opt-row">
+          <div class="opt-label">加粗字体（NotoSansSC-SemiBold）<span class="opt-sub">使用游戏自带加粗字库，高分屏笔画更清晰</span></div>
+          <label class="sw"><input type="checkbox" id="optBold"><span></span></label>
+        </div>
+        <div class="opt-row">
+          <div class="opt-label">主线任务 ★★ 标注<span class="opt-sub">仅在主线（type=0）标题前追加 ★★，不删减文字</span></div>
+          <label class="sw"><input type="checkbox" id="optStars"><span></span></label>
+        </div>
+        <div class="opt-row">
+          <div class="opt-label">常用术语微调词典<span class="opt-sub">等长替换少量台译（如 流亡黯道→流放之路、丝克玛→塞凯玛）</span></div>
+          <label class="sw"><input type="checkbox" id="optGlossary"><span></span></label>
+        </div>
+        <div class="opt-row">
+          <div class="opt-label">任务追踪字号<span class="opt-sub">右侧任务标题 / 目标文字大小（uisettings.xml）</span></div>
+          <div class="seg" role="group" aria-label="任务追踪字号">
+            <button type="button" id="qfStd">标准</button>
+            <button type="button" id="qfLarge" class="on">偏大</button>
+            <button type="button" id="qfXL">大号</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-sec">
+        <div class="sec-head">
+          <span class="sec-title">中英双语显示（.ini）</span>
+          <span class="sec-note">需先退出游戏 · 查市集/攻略方便</span>
+        </div>
+        <div class="opt-row">
+          <div class="opt-label">物品显示英文原名</div>
+          <label class="sw"><input type="checkbox" id="iniEngItems"><span></span></label>
+        </div>
+        <div class="opt-row">
+          <div class="opt-label">技能显示英文原名</div>
+          <label class="sw"><input type="checkbox" id="iniEngSkills"><span></span></label>
+        </div>
+      </div>
+
+      <div class="panel-sec">
+        <div class="sec-head">
+          <span class="sec-title">Mac 画面预设（.ini）</span>
+          <span class="sec-note">需先退出游戏 · 首次改动自动备份</span>
+        </div>
+        <div class="ini-summary" id="iniSummary">正在读取 poe2_production_Config.ini…</div>
+        <div class="preset-row">
+          <button type="button" class="btn sm" id="preFps60">保 60 帧 (1080p)</button>
+          <button type="button" class="btn sm" id="pre2k">清晰 2K</button>
+          <button type="button" class="btn sm" id="preRestore">恢复备份</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="pane" id="paneFilter" hidden>
+    <section class="card">
+      <div class="panel-sec">
+        <div class="sec-head">
+          <span class="sec-title">官方物品过滤器（.filter）</span>
+          <span class="sec-note">Preferences/ItemFilters/ · 完全官方允许</span>
+        </div>
+        <div class="filter-top">
+          <select class="sel" id="nsTier" aria-label="NeverSink 过滤器严格度">
+            <option value="0-SOFT">NeverSink 0-SOFT（宽松 · 适合开荒）</option>
+            <option value="1-REGULAR" selected>NeverSink 1-REGULAR（常规 · 推荐）</option>
+            <option value="2-SEMI-STRICT">NeverSink 2-SEMI-STRICT（半严格）</option>
+            <option value="3-STRICT">NeverSink 3-STRICT（严格 · 异界）</option>
+            <option value="4-VERY-STRICT">NeverSink 4-VERY-STRICT（非常严格）</option>
+            <option value="5-UBER-STRICT">NeverSink 5-UBER-STRICT（超严格）</option>
+            <option value="6-UBER-PLUS-STRICT">NeverSink 6-UBER-PLUS-STRICT（极严）</option>
+          </select>
+          <button type="button" class="btn primary sm" id="nsDownload">下载安装</button>
+        </div>
+        <div class="filter-actions">
+          <button type="button" class="btn sm" id="flImport">导入本地 .filter</button>
+          <button type="button" class="btn sm" id="flOpen">打开目录</button>
+          <span class="sec-note">进游戏 Esc → 选项 → 界面 → 物品过滤器 启用</span>
+        </div>
+      </div>
+      <div class="panel-sec">
+        <div class="sec-head">
+          <span class="sec-title">已安装过滤器</span>
+          <span class="sec-note" id="flCount">0 个</span>
+        </div>
+        <div class="filter-list" id="flList">
+          <div class="filter-empty">尚未安装过滤器</div>
+        </div>
+      </div>
+    </section>
+  </div>
 
   <section class="log-card">
     <div class="log-head">
       <div class="term-left">
-        <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="term-mark" aria-hidden="true">&gt;_</span>
         <div class="log-title" id="task">poe2zh — 终端输出</div>
       </div>
       <div class="term-actions">
-        <button type="button" class="term-copy term-cancel" id="cancelTask" style="display:none" title="安全取消当前任务">取消任务</button>
+        <button type="button" class="term-copy" id="runDiag" title="只读检查备份、日志、报错与配置">体检</button>
+        <button type="button" class="term-copy term-cancel" id="cancelTask" style="display:none" title="安全取消当前任务">取消</button>
         <button type="button" class="term-copy" id="copyLog" title="复制输出">复制</button>
       </div>
     </div>
@@ -654,7 +955,7 @@
   <div class="dlg-head"><h1 id="helpTitle">使用说明 · 原理 · 免责声明</h1></div>
   <div class="dlg-body">
     <h3>这个软件做什么</h3>
-    <p>把 Mac 版《流放之路 2》（同时支持 <b>Steam 版</b> 和 <b>GGG 官网独立版</b>）的界面与文本切换为 PC 官方繁体中文 1:1 译文，支持一键汉化、一键还原英文和一键启动。</p>
+    <p>把 Mac 版《流放之路 2》（同时支持 <b>Steam 版</b> 和 <b>GGG 官网独立版</b>）切换为 PC 官方繁体中文 1:1 译文，或通过内置 <b>OpenCC 等长繁转简</b> 切换为简体中文（启用游戏自带 <code>Noto Sans SC</code> 字体并保留 <code>Noto Sans CJK TC</code> 回退），支持一键切换、还原英文和一键启动。</p>
     <h3>工作原理</h3>
     <ul>
       <li><b>Steam 版</b>：只备份并替换 <code>Bundles2/_.index.bin</code> 和单个目标分包（约 145 MB 备份，<b>同时兼容 APFS 与 exFAT 外接硬盘</b>），全部核对通过后才原子写入；平时启动不会还原，仅在 Steam 更新或验证完整性后重新点一次「一键汉化」即可。</li>
@@ -750,7 +1051,26 @@ try {
   }
 } catch {}
 
-let info = {}, polling = false, lastWhy = "", lastLogLines = [];
+let info = {}, polling = false, lastWhy = "", lastLogLines = [], targetLang = "zh", langInited = false;
+try {
+  const savedLang = localStorage.getItem("zhTarget");
+  if (savedLang === "zh" || savedLang === "zhs") { targetLang = savedLang; langInited = true; }
+} catch {}
+function syncLangSeg(disabled) {
+  $("langZH").classList.toggle("on", targetLang === "zh");
+  $("langZHS").classList.toggle("on", targetLang === "zhs");
+  $("langZH").disabled = !!disabled;
+  $("langZHS").disabled = !!disabled;
+  $("zh").textContent = targetLang === "zhs" ? "一键汉化（简中）" : "一键汉化（繁中）";
+}
+function setTargetLang(lang) {
+  targetLang = lang === "zhs" ? "zhs" : "zh";
+  langInited = true;
+  try { localStorage.setItem("zhTarget", targetLang); } catch {}
+  syncLangSeg(info.busy || !info.valid || info.running || !info.toolsOK);
+}
+$("langZH").onclick = () => setTargetLang("zh");
+$("langZHS").onclick = () => setTargetLang("zhs");
 function setLog(lines) {
   lastLogLines = Array.isArray(lines) ? lines : [];
   $("log").innerHTML = "";
@@ -765,10 +1085,11 @@ function setLog(lines) {
     const d = document.createElement("div");
     d.textContent = l;
     let cls = "line";
-    if (l.startsWith("✅")) cls += " ok";
-    else if (l.startsWith("❌")) cls += " bad";
+    const t = l.trimStart();
+    if (l.startsWith("✅") || t.startsWith("OVERALL: PASS")) cls += " ok";
+    else if (l.startsWith("❌") || t.startsWith("FAIL ") || t.startsWith("OVERALL: FAIL")) cls += " bad";
     else if (l.startsWith("⚠️")) cls += " warn";
-    else if (l.startsWith("——") || l.startsWith("（")) cls += " dim";
+    else if (l.startsWith("  ") || l.startsWith("——") || l.startsWith("（")) cls += " dim";
     d.className = cls;
     $("log").appendChild(d);
   }
@@ -789,6 +1110,26 @@ function render(i) {
   $("path").textContent = pathText;
   $("path").title = pathText;
 
+  const bakTag = $("backupTag"), bakPath = $("backupPath");
+  if (!i.valid) {
+    bakTag.textContent = "未备份";
+    bakTag.className = "bak-tag";
+    bakPath.textContent = "—";
+    bakPath.title = "";
+  } else if (i.hasOfficial) {
+    bakTag.textContent = "已备份";
+    bakTag.className = "bak-tag ok";
+    bakPath.textContent = i.backupPath || "—";
+    bakPath.title = i.backupPath || "";
+  } else {
+    bakTag.textContent = "未备份";
+    bakTag.className = "bak-tag";
+    const hint = i.backupPath ? `${i.backupPath}（首次汉化时自动创建）` : "首次汉化时自动创建";
+    bakPath.textContent = hint;
+    bakPath.title = i.backupPath || "";
+  }
+  $("openBackup").disabled = !i.valid || !i.hasOfficial;
+
   const mp = $("modePill");
   if (i.valid && i.mode === "steam") { mp.textContent = "Steam 版"; mp.className = "pill steam"; mp.style.display = ""; }
   else if (i.valid && i.mode === "standalone") { mp.textContent = "官网独立版"; mp.className = "pill standalone"; mp.style.display = ""; }
@@ -796,18 +1137,25 @@ function render(i) {
 
   const st = $("state"), stText = $("stateText");
   if (!i.valid) { stText.textContent = "未识别目录"; st.className = "state-badge unk"; }
+  else if (i.state === "ZHS") { stText.textContent = "简体中文"; st.className = "state-badge zhs"; }
   else if (i.state === "ZH") { stText.textContent = "繁体中文"; st.className = "state-badge zh"; }
   else if (i.state === "EN") { stText.textContent = "英文原版"; st.className = "state-badge en"; }
   else { stText.textContent = "无法识别"; st.className = "state-badge unk"; }
 
+  if (!langInited && (i.state === "ZH" || i.state === "ZHS")) {
+    targetLang = i.state === "ZHS" ? "zhs" : "zh";
+    langInited = true;
+  }
+
   $("running").style.display = i.running ? "" : "none";
   const lock = i.busy || !i.valid || i.running || !i.toolsOK;
+  syncLangSeg(lock);
   $("zh").disabled = lock;
   $("en").disabled = lock || !i.hasOfficial || i.state === "EN";
   $("v1").disabled = lock || !i.hasV1;
   $("v1row").style.display = i.hasV1 ? "" : "none";
   $("launch").disabled = i.busy || !i.valid || i.running;
-  $("launchText").textContent = i.state === "ZH" ? "进入游戏（繁体中文）" : "进入游戏（英文原版）";
+  $("launchText").textContent = i.state === "ZHS" ? "进入游戏（简体中文）" : i.state === "ZH" ? "进入游戏（繁体中文）" : "进入游戏（英文原版）";
   $("open").disabled = !i.valid;
   if (!i.toolsOK) setLog(["❌ 找不到汉化工具（tools/ 与 lib/），请重新安装本软件。"]);
   if (i.version) $("ver").textContent = "v" + i.version;
@@ -826,6 +1174,7 @@ function busyUI(on, title, cancellable) {
   cb.style.display = on ? "" : "none";
   cb.disabled = !cancellable;
   cb.title = cancellable ? "安全取消当前任务（不会改动游戏文件）" : "正在写入最终文件，请稍候";
+  $("runDiag").disabled = !!on;
 }
 
 async function refresh(force) {
@@ -864,17 +1213,18 @@ $("cancelTask").onclick = async () => {
   catch (e) { setLog([...lastLogLines, "⚠️ " + e.message]); }
 };
 
-async function act(method, confirmText) {
+async function act(method, confirmText, ...args) {
   if (confirmText && !confirm(confirmText)) return;
-  try { await mygo.call(method); render({ ...info, busy: true }); poll(); }
+  try { await mygo.call(method, ...args); render({ ...info, busy: true }); poll(); }
   catch (e) { setLog(["❌ " + e.message]); }
 }
 
-$("zh").onclick = () => act("Svc.Localize");
+$("zh").onclick = () => act("Svc.LocalizeLang", "", targetLang);
 $("en").onclick = () => act("Svc.Restore", info.mode === "steam" ? "确定用英文原版备份还原 Steam 游戏文件吗？" : "确定用英文原版副本覆盖当前的 Content.ggpk 吗？");
 $("v1").onclick = () => act("Svc.RestoreV1", "确定用上一版繁中覆盖当前的 Content.ggpk 吗？");
 $("refresh").onclick = async () => { await refresh(true); checkGame(true); };
 $("open").onclick = () => mygo.call("Svc.OpenFolder");
+$("openBackup").onclick = () => mygo.call("Svc.OpenBackup").catch((e) => setLog(["⚠️ " + e.message]));
 $("choose").onclick = async () => {
   try { render(await mygo.call("Svc.ChoosePath")); checkGame(true); }
   catch (e) { setLog(["❌ " + e.message]); }
@@ -890,7 +1240,7 @@ async function doLaunch() {
 }
 
 $("launch").onclick = async () => {
-  if (info.state === "ZH") {
+  if (info.state === "ZH" || info.state === "ZHS") {
     const g = await checkGame(true);
     if (g && g.newer) { showGupd(g, true); return; }
   }
@@ -1107,11 +1457,181 @@ window.__demo = (kind) => {
 };
 
 const firstLoad = refresh(false);
+
+// ── 分页切换 ──
+function switchTab(name) {
+  for (const [t, b, p] of [
+    ["main", "tabMain", "paneMain"],
+    ["enhance", "tabEnhance", "paneEnhance"],
+    ["filter", "tabFilter", "paneFilter"],
+  ]) {
+    const on = t === name;
+    $(b).classList.toggle("on", on);
+    $(b).setAttribute("aria-selected", on ? "true" : "false");
+    $(p).hidden = !on;
+  }
+  if (name === "enhance") loadEnhance();
+  if (name === "filter") loadFilters();
+}
+$("tabMain").onclick = () => switchTab("main");
+$("tabEnhance").onclick = () => switchTab("enhance");
+$("tabFilter").onclick = () => switchTab("filter");
+
+// ── 增强选项 & .ini 预设 ──
+let curOpts = { fontBold: false, questFont: "large", markMainQuests: true, glossary: false };
+function paintOpts(o) {
+  curOpts = { ...curOpts, ...o };
+  $("optBold").checked = !!curOpts.fontBold;
+  $("optStars").checked = !!curOpts.markMainQuests;
+  $("optGlossary").checked = !!curOpts.glossary;
+  $("qfStd").classList.toggle("on", curOpts.questFont === "std");
+  $("qfLarge").classList.toggle("on", curOpts.questFont === "large");
+  $("qfXL").classList.toggle("on", curOpts.questFont === "xl");
+}
+async function saveOpts(patch, label) {
+  paintOpts({ ...curOpts, ...patch });
+  if (DEMO) return;
+  try {
+    await mygo.call("Svc.SaveOpts", curOpts);
+    setLog([`✅ 已保存设置：${label}（下次点击「一键汉化（简中）」生效）`]);
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+  }
+}
+$("optBold").onchange = () => saveOpts({ fontBold: $("optBold").checked }, "加粗字体=" + ($("optBold").checked ? "开" : "关"));
+$("optStars").onchange = () => saveOpts({ markMainQuests: $("optStars").checked }, "主线★★标注=" + ($("optStars").checked ? "开" : "关"));
+$("optGlossary").onchange = () => saveOpts({ glossary: $("optGlossary").checked }, "常用术语微调=" + ($("optGlossary").checked ? "开" : "关"));
+$("qfStd").onclick = () => saveOpts({ questFont: "std" }, "任务追踪字号=标准(32/29)");
+$("qfLarge").onclick = () => saveOpts({ questFont: "large" }, "任务追踪字号=偏大(38/36)");
+$("qfXL").onclick = () => saveOpts({ questFont: "xl" }, "任务追踪字号=大号(42/38)");
+
+function paintIni(ini) {
+  const sum = $("iniSummary");
+  if (!ini || !ini.exists) {
+    sum.textContent = "未找到 poe2_production_Config.ini（请先启动过一次游戏）";
+    for (const id of ["iniEngItems", "iniEngSkills", "preFps60", "pre2k", "preRestore"]) $(id).disabled = true;
+    return;
+  }
+  const locked = !!ini.running || !!info.busy;
+  $("iniEngItems").checked = !!ini.engItems;
+  $("iniEngSkills").checked = !!ini.engSkills;
+  $("iniEngItems").disabled = locked;
+  $("iniEngSkills").disabled = locked;
+  $("preFps60").disabled = locked;
+  $("pre2k").disabled = locked;
+  $("preRestore").disabled = locked || !ini.hasBackup;
+  const runNote = ini.running ? " · 游戏运行中（退出后可改）" : "";
+  sum.textContent = `${ini.width || "?"}×${ini.height || "?"} · ${ini.upscale || "?"} (${ini.upscaleQuality || "?"}) · 屏幕空间特效=${ini.screenspace ?? "?"}${ini.hasBackup ? " · 已备份" : ""}${runNote}`;
+}
+async function loadEnhance() {
+  if (DEMO) return;
+  try { paintOpts(await mygo.call("Svc.GetOpts")); } catch {}
+  try { paintIni(await mygo.call("Svc.GetGameIni")); } catch {}
+}
+async function applyIniPreset(preset) {
+  if (preset === "restore" && !confirm("确定恢复 poe2_production_Config.ini 到初次修改前的备份吗？")) return;
+  try {
+    setLog([await mygo.call("Svc.ApplyIniPreset", preset)]);
+    await loadEnhance();
+  } catch (e) { setLog(["❌ " + e.message]); }
+}
+$("preFps60").onclick = () => applyIniPreset("fps60");
+$("pre2k").onclick = () => applyIniPreset("sharp2k");
+$("preRestore").onclick = () => applyIniPreset("restore");
+async function saveBilingual() {
+  try {
+    setLog([await mygo.call("Svc.SetBilingual", $("iniEngItems").checked, $("iniEngSkills").checked)]);
+    await loadEnhance();
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+    await loadEnhance();
+  }
+}
+$("iniEngItems").onchange = saveBilingual;
+$("iniEngSkills").onchange = saveBilingual;
+
+// ── 官方物品过滤器 ──
+async function loadFilters() {
+  if (DEMO) return;
+  const listEl = $("flList"), cntEl = $("flCount");
+  try {
+    const items = (await mygo.call("Svc.ListFilters")) || [];
+    cntEl.textContent = `${items.length} 个`;
+    listEl.innerHTML = "";
+    if (!items.length) {
+      const e = document.createElement("div");
+      e.className = "filter-empty";
+      e.textContent = "尚未安装过滤器（可上方一键下载 NeverSink 或导入本地 .filter）";
+      listEl.appendChild(e);
+      return;
+    }
+    for (const it of items) {
+      const row = document.createElement("div");
+      row.className = "filter-item";
+      const nm = document.createElement("div");
+      nm.className = "filter-name";
+      nm.textContent = it.name;
+      nm.title = it.name;
+      const meta = document.createElement("span");
+      meta.className = "filter-meta";
+      meta.textContent = `${Math.max(1, Math.round(it.size / 1024))} KB` + (it.modTime ? ` · ${it.modTime}` : "");
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "btn xs";
+      del.textContent = "删除";
+      del.onclick = async () => {
+        if (!confirm(`确定删除过滤器「${it.name}」吗？`)) return;
+        try {
+          await mygo.call("Svc.DeleteFilter", it.name);
+          setLog([`✅ 已删除过滤器：${it.name}`]);
+          loadFilters();
+        } catch (e) { setLog(["❌ " + e.message]); }
+      };
+      row.append(nm, meta, del);
+      listEl.appendChild(row);
+    }
+  } catch (e) {
+    setLog(["❌ 读取过滤器列表失败：" + e.message]);
+  }
+}
+$("nsDownload").onclick = async () => {
+  const tier = $("nsTier").value;
+  $("nsDownload").disabled = true;
+  setLog([`正在下载 NeverSink PoE 2 过滤器（${tier}）……`]);
+  try {
+    setLog([await mygo.call("Svc.DownloadNeverSink", tier)]);
+    await loadFilters();
+  } catch (e) { setLog(["❌ " + e.message]); }
+  finally { $("nsDownload").disabled = false; }
+};
+$("flImport").onclick = async () => {
+  try {
+    const msg = await mygo.call("Svc.ImportFilter");
+    if (msg) { setLog([msg]); await loadFilters(); }
+  } catch (e) { setLog(["❌ " + e.message]); }
+};
+$("flOpen").onclick = () => mygo.call("Svc.OpenFiltersDir").catch((e) => setLog(["❌ " + e.message]));
+
+// ── 一键日志体检 ──
+$("runDiag").onclick = async () => {
+  if (DEMO) return;
+  $("runDiag").disabled = true;
+  try {
+    const lines = await mygo.call("Svc.DiagnoseLogs");
+    setLog(lines || ["暂无诊断信息"]);
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+  } finally {
+    $("runDiag").disabled = false;
+  }
+};
+
 if (!DEMO) {
   setTimeout(() => checkUpdate(false), 1500);
   firstLoad.then(async () => {
+    loadEnhance();
     const g = await checkGame(true);
-    if (g && g.newer && info.state === "ZH") {
+    if (g && g.newer && (info.state === "ZH" || info.state === "ZHS")) {
       const wait = () => ($("help").open || $("upd").open) ? setTimeout(wait, 800) : showGupd(g, false);
       wait();
     }

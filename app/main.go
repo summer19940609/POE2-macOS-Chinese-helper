@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,6 +51,7 @@ type Info struct {
 	StateErr    string `json:"stateErr"` // State 为 ? 时的具体原因
 	Version     string `json:"version"`
 	HasOfficial bool   `json:"hasOfficial"`
+	BackupPath  string `json:"backupPath"`
 	HasV1       bool   `json:"hasV1"`
 	Running     bool   `json:"running"`
 	Busy        bool   `json:"busy"`
@@ -154,8 +156,8 @@ func steamLibraries() []string {
 }
 
 func detect() string {
-	var c struct{ Path string }
-	if b, err := os.ReadFile(cfgFile()); err == nil && json.Unmarshal(b, &c) == nil && validGame(c.Path) {
+	c := loadAppConfig()
+	if validGame(c.Path) {
 		return c.Path
 	}
 	var cands []string
@@ -181,7 +183,7 @@ func detect() string {
 	}
 	// 有多个候选目录时，优先选择能真正读出语言状态（非残缺/未下完）的那个
 	for _, d := range cands {
-		if st, _ := readState(d); st == "EN" || st == "ZH" {
+		if st, _ := readState(d); st == "EN" || st == "ZH" || st == "ZHS" {
 			return d
 		}
 	}
@@ -189,9 +191,9 @@ func detect() string {
 }
 
 func saveCfg(p string) {
-	os.MkdirAll(filepath.Dir(cfgFile()), 0o755)
-	b, _ := json.Marshal(map[string]string{"Path": p})
-	os.WriteFile(cfgFile(), b, 0o644)
+	cfg := loadAppConfig()
+	cfg.Path = p
+	_ = saveAppConfig(cfg)
 }
 
 // gameRunning 按进程的可执行文件名判断游戏或官方启动器是否在运行。
@@ -320,7 +322,7 @@ func readState(dir string) (string, string) {
 		return "?", explainPy(se.String())
 	}
 	st := strings.TrimSpace(string(out))
-	if st != "ZH" && st != "EN" {
+	if st != "ZH" && st != "ZHS" && st != "EN" {
 		return "?", "读取游戏语言状态得到意外结果：" + st
 	}
 	return st, ""
@@ -335,9 +337,11 @@ func (s *Svc) Info() Info {
 	in := Info{Path: p, Mode: mode, Valid: mode != "", Running: gameRunning(), Busy: busy, ToolsOK: root != "", ToolsDir: root, State: "?", Version: version}
 	if in.Valid {
 		if mode == "steam" {
-			in.HasOfficial = fileExists(filepath.Join(p, steamBackupDir, "manifest.json"))
+			in.BackupPath = filepath.Join(p, steamBackupDir)
+			in.HasOfficial = fileExists(filepath.Join(in.BackupPath, "manifest.json"))
 		} else {
-			in.HasOfficial = fileExists(filepath.Join(p, "Content.ggpk.official"))
+			in.BackupPath = filepath.Join(p, "Content.ggpk.official")
+			in.HasOfficial = fileExists(in.BackupPath)
 			in.HasV1 = fileExists(filepath.Join(p, "Content.ggpk.zh-v1"))
 		}
 		s.mu.Lock()
@@ -390,6 +394,28 @@ func (s *Svc) OpenFolder() {
 	if p != "" {
 		exec.Command("open", p).Start()
 	}
+}
+
+func (s *Svc) OpenBackup() error {
+	s.mu.Lock()
+	p := s.path
+	s.mu.Unlock()
+	mode := gameMode(p)
+	if mode == "" {
+		return errors.New("还没有找到游戏目录")
+	}
+	if mode == "steam" {
+		bak := filepath.Join(p, steamBackupDir)
+		if st, err := os.Stat(bak); err != nil || !st.IsDir() {
+			return errors.New("尚未生成英文原版备份（首次点击「一键汉化」后会自动创建）")
+		}
+		return exec.Command("/usr/bin/open", bak).Start()
+	}
+	bak := filepath.Join(p, "Content.ggpk.official")
+	if !fileExists(bak) {
+		return errors.New("尚未生成英文原版备份（首次点击「一键汉化」后会自动创建）")
+	}
+	return exec.Command("/usr/bin/open", "-R", bak).Start()
 }
 
 func (s *Svc) GetProgress() Progress {
@@ -460,10 +486,14 @@ func (s *Svc) Cancel() error {
 	return nil
 }
 
-// runPyWithCtx 运行 Python 补丁/核对脚本，支持通过 ctx 立即终止整个子进程组。
+// runPyWithCtx 运行 Python 补丁/核对脚本，实时把新写入日志文件的进度行同步到终端面板，并支持通过 ctx 终止进程组。
 func (s *Svc) runPyWithCtx(ctx context.Context, root string, lf *os.File, script string, args ...string) error {
 	if ctx.Err() != nil {
 		return errCancelled
+	}
+	var startOff int64
+	if st, err := lf.Stat(); err == nil {
+		startOff = st.Size()
 	}
 	c := exec.Command(python(), append([]string{"-I", filepath.Join(root, "tools", script)}, args...)...)
 	c.Stdout, c.Stderr = lf, lf
@@ -474,7 +504,63 @@ func (s *Svc) runPyWithCtx(ctx context.Context, root string, lf *os.File, script
 	if err := c.Start(); err != nil {
 		return err
 	}
+	tailPath := lf.Name()
+	var carry string
+	flushNewLines := func(final bool) {
+		rf, err := os.Open(tailPath)
+		if err != nil {
+			return
+		}
+		defer rf.Close()
+		if _, err := rf.Seek(startOff, io.SeekStart); err != nil {
+			return
+		}
+		chunk, _ := io.ReadAll(rf)
+		if len(chunk) == 0 && (!final || carry == "") {
+			return
+		}
+		startOff += int64(len(chunk))
+		text := carry + string(chunk)
+		var lines []string
+		if final {
+			carry = ""
+			lines = strings.Split(text, "\n")
+		} else if idx := strings.LastIndexByte(text, '\n'); idx >= 0 {
+			carry = text[idx+1:]
+			lines = strings.Split(text[:idx], "\n")
+		} else {
+			carry = text
+			return
+		}
+		for _, ln := range lines {
+			ln = strings.TrimSpace(ln)
+			if ln == "" {
+				continue
+			}
+			// 跳过 sample 长预览与 traceback 噪声，仅流式展示关键进度与校验结果
+			if strings.Contains(ln, "sample:") || strings.Contains(ln, "first block:") {
+				continue
+			}
+			s.say("  %s", ln)
+		}
+	}
+
 	done := make(chan struct{})
+	tailDone := make(chan struct{})
+	go func() {
+		defer close(tailDone)
+		tk := time.NewTicker(250 * time.Millisecond)
+		defer tk.Stop()
+		for {
+			select {
+			case <-tk.C:
+				flushNewLines(false)
+			case <-done:
+				flushNewLines(true)
+				return
+			}
+		}
+	}()
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -488,6 +574,7 @@ func (s *Svc) runPyWithCtx(ctx context.Context, root string, lf *os.File, script
 	}()
 	err := c.Wait()
 	close(done)
+	<-tailDone
 	if ctx.Err() != nil {
 		return errCancelled
 	}
@@ -558,18 +645,151 @@ func logPath() string {
 	return filepath.Join(home(), "Library/Logs/PoE2-zh-helper/最近一次汉化.log")
 }
 
+func isLocalized(st string) bool {
+	return st == "ZH" || st == "ZHS"
+}
+
 func (s *Svc) Localize() error {
-	g, ctx, err := s.begin("汉化", true)
+	return s.LocalizeLang("zh")
+}
+
+// LocalizeLang 支持 "zh"（官方繁中）与 "zhs"（OpenCC 等长繁转简 + Noto Sans SC）。
+func (s *Svc) LocalizeLang(lang string) error {
+	sc := strings.EqualFold(strings.TrimSpace(lang), "zhs")
+	task, done := "汉化（繁中）", "ZH"
+	if sc {
+		task, done = "汉化（简中）", "ZHS"
+	}
+	g, ctx, err := s.begin(task, true)
 	if err != nil {
 		return err
 	}
-	go func() { s.finish(s.localize(ctx, g), "ZH") }()
+	go func() { s.finish(s.localize(ctx, g, sc), done) }()
 	return nil
 }
 
 type steamManifest struct {
 	HostBundle string   `json:"host_bundle"`
 	Files      []string `json:"files"`
+}
+
+type steamFileSig struct {
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+type steamPatchedState struct {
+	Build      string                  `json:"build"`
+	GGGVersion string                  `json:"ggg_version,omitempty"`
+	Files      map[string]steamFileSig `json:"files"`
+}
+
+func steamPatchedStateFile(bakDir string) string {
+	return filepath.Join(bakDir, "patched_state.json")
+}
+
+// isRawUncompressedBundle 检查文件头是否为本工具 patch_tw.py 生成的未压缩 raw_bundle（\xcc\x06）。
+// 官方 Steam 分包使用 Oodle Kraken 压缩，不会匹配此特征。
+func isRawUncompressedBundle(p string) bool {
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var hdr [16]byte
+	if _, err := io.ReadFull(f, hdr[:]); err != nil {
+		return false
+	}
+	headLen := binary.LittleEndian.Uint32(hdr[8:12])
+	if headLen < 48 || headLen > 16<<20 {
+		return false
+	}
+	if _, err := f.Seek(12+int64(headLen), io.SeekStart); err != nil {
+		return false
+	}
+	var magic [2]byte
+	if _, err := io.ReadFull(f, magic[:]); err != nil {
+		return false
+	}
+	return magic[0] == 0xcc && magic[1] == 0x06
+}
+
+func writeSteamPatchedState(g, bakDir string, m steamManifest, build, gggVer string) error {
+	ps := steamPatchedState{
+		Build:      build,
+		GGGVersion: gggVer,
+		Files:      make(map[string]steamFileSig, len(m.Files)),
+	}
+	for _, rel := range m.Files {
+		fp := filepath.Join(g, filepath.FromSlash(rel))
+		st, err := os.Stat(fp)
+		if err != nil {
+			return err
+		}
+		sum, err := fileSHA256(fp)
+		if err != nil {
+			return err
+		}
+		ps.Files[rel] = steamFileSig{Size: st.Size(), SHA256: sum}
+	}
+	b, err := json.MarshalIndent(ps, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(steamPatchedStateFile(bakDir), append(b, '\n'), 0o644)
+}
+
+// steamBackupFilesMatchPatched 判断 Steam 更新了 BuildID 后，是否未改动过我们打补丁的那 2 个核心文件。
+// 返回 (可安全复用备份, 判断依据说明)。
+func steamBackupFilesMatchPatched(g, bakDir string, m steamManifest) (bool, string) {
+	for _, rel := range m.Files {
+		if !fileExists(filepath.Join(bakDir, filepath.FromSlash(rel))) {
+			return false, "备份目录缺少 " + rel
+		}
+	}
+	psPath := steamPatchedStateFile(bakDir)
+	if b, err := os.ReadFile(psPath); err == nil {
+		var ps steamPatchedState
+		if json.Unmarshal(b, &ps) != nil || len(ps.Files) == 0 {
+			return false, "patched_state.json 解析失败"
+		}
+		for _, rel := range m.Files {
+			want, ok := ps.Files[rel]
+			if !ok || want.SHA256 == "" {
+				return false, "指纹记录缺少 " + rel
+			}
+			fp := filepath.Join(g, filepath.FromSlash(rel))
+			st, err := os.Stat(fp)
+			if err != nil || st.Size() != want.Size {
+				return false, rel + " 大小已变化"
+			}
+			got, err := fileSHA256(fp)
+			if err != nil || !strings.EqualFold(got, want.SHA256) {
+				return false, rel + " 内容已被 Steam 修改"
+			}
+		}
+		return true, "SHA-256 指纹一致"
+	}
+	// 兼容旧版（尚无 patched_state.json）的备份：要求两个文件仍为未压缩 raw_bundle 且修改时间不晚于备份清单 +10s
+	mst, err := os.Stat(filepath.Join(bakDir, "manifest.json"))
+	if err != nil {
+		return false, "读取备份清单时间失败"
+	}
+	limit := mst.ModTime().Add(10 * time.Second)
+	for _, rel := range m.Files {
+		fp := filepath.Join(g, filepath.FromSlash(rel))
+		fst, err := os.Stat(fp)
+		if err != nil {
+			return false, rel + " 不存在"
+		}
+		if fst.ModTime().After(limit) {
+			return false, rel + " 在备份后被修改过"
+		}
+		if !isRawUncompressedBundle(fp) {
+			return false, rel + " 不是本工具生成的补丁包"
+		}
+	}
+	return true, "修改时间与补丁包格式一致（旧版备份兼容检测）"
 }
 
 func readSteamManifest(p string) (steamManifest, error) {
@@ -629,13 +849,23 @@ func copyFileAtomic(src, dst string) error {
 	return os.Rename(tmp, dst)
 }
 
-func (s *Svc) localize(ctx context.Context, g string) error {
+func (s *Svc) localize(ctx context.Context, g string, sc bool) error {
 	root := toolsRoot()
 	if root == "" {
 		return errors.New("找不到汉化工具（tools/ 和 lib/）")
 	}
+	if sc && !fileExists(filepath.Join(root, "tools/opencc_t2s.py")) {
+		return errors.New("找不到繁转简工具（tools/opencc_t2s.py），请重新安装本软件")
+	}
+	if sc && !fileExists(filepath.Join(root, "tools/opencc/TSCharacters.txt")) {
+		return errors.New("找不到 OpenCC 词库（tools/opencc/），请重新安装本软件")
+	}
 	if gameMode(g) == "steam" {
-		return s.localizeSteam(ctx, g, root)
+		return s.localizeSteam(ctx, g, root, sc)
+	}
+	langLabel := "繁体中文"
+	if sc {
+		langLabel = "简体中文（OpenCC 繁转简）"
 	}
 	ggpk, off, pt := filepath.Join(g, "Content.ggpk"), filepath.Join(g, "Content.ggpk.official"), filepath.Join(g, "Content.ggpk.patchtest")
 	s.say("检查运行环境……")
@@ -669,9 +899,9 @@ func (s *Svc) localize(ctx context.Context, g string) error {
 		} else {
 			os.Remove(officialVerFile(g))
 		}
-	case "ZH":
+	case "ZH", "ZHS":
 		if !fileExists(off) {
-			return errors.New("当前已是繁中，但找不到英文原版副本 Content.ggpk.official")
+			return errors.New("当前已是中文版，但找不到英文原版副本 Content.ggpk.official")
 		}
 		if ov := officialVer(g); ov != "" && gv.Local != "" && ov != gv.Local {
 			return fmt.Errorf("游戏已更新到 %s，但英文原版副本还是 %s 版，用它重新汉化会把游戏退回旧版。请点「還原英文」，再点「進入遊戲」让官方启动器更新到最新，下载完后退出启动器，再回来汉化", gv.Local, ov)
@@ -679,11 +909,11 @@ func (s *Svc) localize(ctx context.Context, g string) error {
 		if gv.Newer {
 			return fmt.Errorf("官方已发布游戏更新（本机 %s → 最新 %s）。请先点「還原英文」，再点「進入遊戲」让官方启动器更新，下载完后退出启动器，再回来汉化", gv.Local, gv.Server)
 		}
-		s.say("当前已是繁中，将基于英文原版副本重新生成。")
+		s.say("当前已是中文版，将基于英文原版副本重新生成%s。", langLabel)
 	default:
 		return errors.New(why)
 	}
-	s.say("生成测试副本并打补丁……（约 1 分钟）")
+	s.say("生成测试副本并打补丁（%s）……（约 1 分钟）", langLabel)
 	os.Remove(pt)
 	if err := clone(off, pt); err != nil {
 		return err
@@ -705,7 +935,14 @@ func (s *Svc) localize(ctx context.Context, g string) error {
 		}
 		return &detailErr{msg + "。完整日志：" + logPath() + "（反馈问题时请附上）", tailLines(string(b), 6)}
 	}
-	if err := run("patch_tw.py", pt); err != nil {
+	patchArgs := []string{pt}
+	verifyArgs := []string{pt, off}
+	if sc {
+		optArgs := patchOptsArgs(loadAppConfig().Opts, true)
+		patchArgs = append(optArgs, patchArgs...)
+		verifyArgs = append(optArgs, verifyArgs...)
+	}
+	if err := run("patch_tw.py", patchArgs...); err != nil {
 		if errors.Is(err, errCancelled) {
 			os.Remove(pt)
 			return errCancelled
@@ -713,7 +950,7 @@ func (s *Svc) localize(ctx context.Context, g string) error {
 		return fail("打补丁失败（游戏可能大改版了，需要等汉化工具更新）")
 	}
 	s.say("核对补丁……")
-	if err := run("verify_tw.py", pt, off); err != nil {
+	if err := run("verify_tw.py", verifyArgs...); err != nil {
 		if errors.Is(err, errCancelled) {
 			os.Remove(pt)
 			return errCancelled
@@ -731,16 +968,22 @@ func (s *Svc) localize(ctx context.Context, g string) error {
 	if err := os.Rename(pt, ggpk); err != nil {
 		return err
 	}
-	s.say("✅ 已切换为繁体中文。请用本软件的「启动游戏」启动，不要用官方启动器。")
+	s.say("✅ 已切换为%s。请用本软件的「进入游戏」启动，不要用官方启动器。", langLabel)
 	return nil
 }
 
-func (s *Svc) localizeSteam(ctx context.Context, g, root string) error {
+func (s *Svc) localizeSteam(ctx context.Context, g, root string, sc bool) error {
+	langLabel := "繁体中文"
+	shortLabel := "繁中"
+	if sc {
+		langLabel = "简体中文（OpenCC 繁转简）"
+		shortLabel = "简中"
+	}
 	bakDir := filepath.Join(g, steamBackupDir)
 	bakManifest := filepath.Join(bakDir, "manifest.json")
 	staging := filepath.Join(g, steamStageDir)
 
-	s.say("检查运行环境（Steam 版）……")
+	s.say("检查运行环境（Steam 版 · %s）……", shortLabel)
 	if e := envProblem(true); e != "" {
 		return errors.New(e)
 	}
@@ -759,29 +1002,44 @@ func (s *Svc) localizeSteam(ctx context.Context, g, root string) error {
 	}
 
 	sourceOverlay := ""
+	reusedAcrossBuild := false
 	switch st {
 	case "EN":
-		if gv.Newer {
+		if gv.SteamPending {
 			return fmt.Errorf("Steam 有待安装的游戏更新（本机 %s → 最新 %s）。请先在 Steam 完成更新后再汉化", gv.Local, gv.Server)
 		}
+		if gv.Newer && gv.ServerVer != "" {
+			s.say("⚠️ 提示：GGG 线上最新为 %s，但 Steam 当前无待装更新，将继续为本机当前版本汉化。", gv.ServerVer)
+		}
 		s.say("当前是英文原版，将在核对通过后自动备份原版索引与目标分包（约 145 MB，支持 APFS 与 exFAT）。")
-	case "ZH":
-		if !fileExists(bakManifest) {
-			return errors.New("当前已是繁中，但找不到英文原版备份 .poe2zh-official/manifest.json。请在 Steam 中「验证游戏文件的完整性」还原英文后再重新汉化")
+	case "ZH", "ZHS":
+		bm, berr := readSteamManifest(bakManifest)
+		if berr != nil {
+			return errors.New("当前已是中文版，但找不到英文原版备份 .poe2zh-official/manifest.json。请在 Steam 中「验证游戏文件的完整性」还原英文后再重新汉化")
 		}
-		if ov := officialVer(g); ov != "" && gv.Local != "" && ov != gv.Local {
-			return fmt.Errorf("Steam 游戏已更新到 %s，但英文原版备份还是 %s 版。请先在 Steam「验证游戏文件的完整性」后再重新汉化", gv.Local, ov)
-		}
-		if gv.Newer {
+		if gv.SteamPending {
 			return fmt.Errorf("Steam 有待安装的游戏更新（本机 %s → 最新 %s）。请先点「还原英文」，在 Steam 更新完成后再回来汉化", gv.Local, gv.Server)
 		}
+		if ov := officialVer(g); ov != "" && gv.Local != "" && ov != gv.Local {
+			s.say("检测到 Steam Build 变更（%s → %s），正在校验补丁指纹以判断是否可免验证复用备份……", ov, gv.Local)
+			if ok, reason := steamBackupFilesMatchPatched(g, bakDir, bm); ok {
+				reusedAcrossBuild = true
+				s.say("⚠️ 校验通过（%s）：Steam 未改动索引与目标分包，免去 136 GB 验证直接复用备份并更新版本记录。", reason)
+			} else {
+				return fmt.Errorf("Steam 游戏已更新到 %s，英文原版备份是 %s 版且无法确认文件未被改动（%s）。请先在 Steam「验证游戏文件的完整性」后再重新汉化", gv.Local, ov, reason)
+			}
+		} else if gv.Newer && gv.ServerVer != "" {
+			s.say("⚠️ 提示：GGG 线上最新为 %s，但 Steam 当前无待装更新，将继续基于现有备份重新生成。", gv.ServerVer)
+		}
 		sourceOverlay = bakDir
-		s.say("当前已是繁中，将基于英文原版备份重新生成。")
+		if !reusedAcrossBuild {
+			s.say("当前已是中文版，将基于英文原版备份重新生成%s。", langLabel)
+		}
 	default:
 		return errors.New(why)
 	}
 
-	s.say("在临时目录生成繁中补丁……（约 30～60 秒）")
+	s.say("在临时目录生成%s补丁……（约 30～60 秒）", shortLabel)
 	os.RemoveAll(staging)
 	os.MkdirAll(filepath.Dir(logPath()), 0o755)
 	lf, err := os.Create(logPath())
@@ -803,6 +1061,11 @@ func (s *Svc) localizeSteam(ctx context.Context, g, root string) error {
 
 	patchArgs := []string{"--steam", g, staging}
 	verifyArgs := []string{"--steam", g, staging}
+	if sc {
+		optArgs := patchOptsArgs(loadAppConfig().Opts, true)
+		patchArgs = append(optArgs, patchArgs...)
+		verifyArgs = append(optArgs, verifyArgs...)
+	}
 	if sourceOverlay != "" {
 		patchArgs = append(patchArgs, sourceOverlay)
 		verifyArgs = append(verifyArgs, sourceOverlay)
@@ -868,7 +1131,7 @@ func (s *Svc) localizeSteam(ctx context.Context, g, root string) error {
 		}
 	}
 
-	s.say("写入繁中文件到 Steam 目录……")
+	s.say("写入%s文件到 Steam 目录……", shortLabel)
 	// 先写分包文件，最后替换 _.index.bin，避免中途异常导致索引指向未写入的数据
 	var indexRel string
 	for _, rel := range m.Files {
@@ -888,7 +1151,13 @@ func (s *Svc) localizeSteam(ctx context.Context, g, root string) error {
 		}
 	}
 	os.RemoveAll(staging)
-	s.say("✅ 已切换为繁体中文（Steam 版）。可直接点「进入游戏」或在 Steam 中正常启动；Steam 更新游戏后重新点一次「一键汉化」即可。")
+	if reusedAcrossBuild && gv.Local != "" {
+		os.WriteFile(officialVerFile(g), []byte(gv.Local+"\n"), 0o644)
+	}
+	if err := writeSteamPatchedState(g, bakDir, m, gv.Local, gv.ServerVer); err != nil {
+		s.say("⚠️ 写入补丁指纹失败（不影响游戏运行）：%v", err)
+	}
+	s.say("✅ 已切换为%s（Steam 版）。可直接点「进入游戏」或在 Steam 中正常启动；Steam 更新游戏后重新点一次「一键汉化」即可。", langLabel)
 	return nil
 }
 
@@ -919,6 +1188,7 @@ func (s *Svc) restoreSteam(g string) error {
 			}
 		}
 	}
+	os.Remove(steamPatchedStateFile(bakDir))
 	return nil
 }
 
@@ -993,6 +1263,9 @@ func (s *Svc) Launch() (string, error) {
 		if err := exec.Command("/usr/bin/open", "steam://rungameid/"+steamAppID).Start(); err != nil {
 			return "", err
 		}
+		if st == "ZHS" {
+			return "已通过 Steam 启动简中版（普通启动不会还原汉化；仅 Steam 更新游戏后需重新一键汉化）", nil
+		}
 		if st == "ZH" {
 			return "已通过 Steam 启动繁中版（普通启动不会还原汉化；仅 Steam 更新游戏后需重新一键汉化）", nil
 		}
@@ -1000,9 +1273,13 @@ func (s *Svc) Launch() (string, error) {
 	}
 	var c *exec.Cmd
 	msg := "已启动（英文原版，官方启动器会正常更新）"
-	if st == "ZH" {
+	if isLocalized(st) {
 		c = exec.Command(filepath.Join(g, appExe), "--nopatch")
-		msg = "已启动繁中版：等启动器显示 Connecting… 时，直接点右下角 Launch 进入游戏（不会还原汉化）"
+		label := "繁中版"
+		if st == "ZHS" {
+			label = "简中版"
+		}
+		msg = "已启动" + label + "：等启动器显示 Connecting… 时，直接点右下角 Launch 进入游戏（不会还原汉化）"
 	} else {
 		c = exec.Command("/usr/bin/open", filepath.Join(g, "Path of Exile 2.app"))
 	}
@@ -1165,13 +1442,14 @@ func steamBuildVer(g string) (local, target string, updatedAt time.Time) {
 
 // GameVer 是本机游戏版本与官方最新版本的比较结果。
 type GameVer struct {
-	Local      string `json:"local"`      // 本机版本（Steam Build 或官网版本号）
-	LocalDate  string `json:"localDate"`  // 本机最后更新日期（YYYY-MM-DD HH:MM）
-	Server     string `json:"server"`     // 待更新目标版本（Steam Build 或 GGG 官方版本）
-	ServerVer  string `json:"serverVer"`  // GGG 官方补丁服务器最新版本号
-	ServerDate string `json:"serverDate"` // GGG 官方补丁发布日期（YYYY-MM-DD HH:MM）
-	Newer      bool   `json:"newer"`      // 官方或 Steam 有未安装的更新
-	Err        string `json:"err"`        // 查询服务器失败的原因
+	Local        string `json:"local"`        // 本机版本（Steam Build 或官网版本号）
+	LocalDate    string `json:"localDate"`    // 本机最后更新日期（YYYY-MM-DD HH:MM）
+	Server       string `json:"server"`       // 待更新目标版本（Steam Build 或 GGG 官方版本）
+	ServerVer    string `json:"serverVer"`    // GGG 官方补丁服务器最新版本号
+	ServerDate   string `json:"serverDate"`   // GGG 官方补丁发布日期（YYYY-MM-DD HH:MM）
+	Newer        bool   `json:"newer"`        // 官方或 Steam 有未安装的更新
+	SteamPending bool   `json:"steamPending"` // Steam appmanifest 明确标记有待下载的新 Build
+	Err          string `json:"err"`          // 查询服务器失败的原因
 }
 
 // serverVer 带 1 分钟缓存地查询官方最新版本号和发布时间。
@@ -1190,6 +1468,15 @@ func (s *Svc) serverVer(force bool) (string, time.Time, error) {
 	s.srvVer, s.srvMod, s.srvAt = v, mod, time.Now()
 	s.mu.Unlock()
 	return v, mod, nil
+}
+
+// steamEffectiveOfficialGGG 仅在原版备份对应的 Steam Build 与当前本机 Build 一致时，才采用备份里记录的 GGG 版本号；
+// 当 Steam 已更新到新 Build（旧备份尚未被本次汉化覆盖）时返回空，避免拿旧备份的版本号误判当前本机过期。
+func steamEffectiveOfficialGGG(localBuild, backupBuild, backupGGG string) string {
+	if localBuild != "" && backupBuild == localBuild {
+		return backupGGG
+	}
+	return ""
 }
 
 func steamHasNewerGGG(officialGGG, serverVer string, localUpdated, serverMod time.Time) bool {
@@ -1211,10 +1498,11 @@ func (s *Svc) gameVer(g string, force bool) GameVer {
 		if local != "" {
 			r.Local = "Build " + local
 		}
+		effGGG := steamEffectiveOfficialGGG(r.Local, officialVer(g), officialGGGVer(g))
 		if v, mod, err := s.serverVer(force); err == nil {
 			r.ServerVer = v
 			r.ServerDate = formatLocalTime(mod)
-			if steamHasNewerGGG(officialGGGVer(g), v, updatedAt, mod) {
+			if steamHasNewerGGG(effGGG, v, updatedAt, mod) {
 				r.Newer = true
 				r.Server = "官方 " + v
 			}
@@ -1224,6 +1512,7 @@ func (s *Svc) gameVer(g string, force bool) GameVer {
 		if target != "" && target != "0" && target != local {
 			r.Server = "Build " + target
 			r.Newer = true
+			r.SteamPending = true
 		} else if !r.Newer && local != "" {
 			r.Server = r.Local
 		}
@@ -1268,7 +1557,7 @@ func (s *Svc) UpdateGame() error {
 			st, why := readState(g)
 			if mode == "steam" {
 				switch st {
-				case "ZH":
+				case "ZH", "ZHS":
 					if err := s.restoreSteam(g); err != nil {
 						return err
 					}
@@ -1284,7 +1573,7 @@ func (s *Svc) UpdateGame() error {
 				return nil
 			}
 			switch st {
-			case "ZH":
+			case "ZH", "ZHS":
 				off := filepath.Join(g, "Content.ggpk.official")
 				if !fileExists(off) {
 					return errors.New("找不到英文原版副本 Content.ggpk.official，无法还原")

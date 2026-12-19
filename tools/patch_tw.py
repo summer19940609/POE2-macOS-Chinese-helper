@@ -1,20 +1,60 @@
-# Traditional Chinese patch for PoE2 Mac Content.ggpk (GGPK v4) and Steam Bundles2/.
+# Traditional / Simplified Chinese patch for PoE2 Mac Content.ggpk (GGPK v4) and Steam Bundles2/.
 # SAFETY: only writes to a path ending in ".patchtest". Refuses anything else.
 import sys, os, struct, re, hashlib, time, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poeidx, poeget
 
+_args = sys.argv[1:]
+SC_MODE = False
+FONT_BOLD = False
+MARK_MAIN_QUESTS = True
+USE_GLOSSARY = False
+QUEST_FONT = "large"  # std (32/29) | large (38/36) | xl (42/38)
+
+def _take_flag(name):
+    if name in _args:
+        _args.remove(name)
+        return True
+    return False
+
+def _take_opt(name, default):
+    if name in _args:
+        i = _args.index(name)
+        if i + 1 < len(_args):
+            v = _args[i + 1]
+            del _args[i:i + 2]
+            return v
+        del _args[i]
+    return default
+
+SC_MODE = _take_flag("--sc")
+FONT_BOLD = _take_flag("--font-bold")
+if _take_flag("--no-mark-main-quests"):
+    MARK_MAIN_QUESTS = False
+if _take_flag("--mark-main-quests"):
+    MARK_MAIN_QUESTS = True
+USE_GLOSSARY = _take_flag("--poe2-glossary")
+QUEST_FONT = _take_opt("--quest-font", "large")
+QUEST_FONT_SIZES = {"std": None, "large": (38, 36), "xl": (42, 38)}
+if QUEST_FONT not in QUEST_FONT_SIZES:
+    sys.exit("refusing: unknown --quest-font: " + QUEST_FONT)
+
 STEAM_MODE = False
 SOURCE_OVERLAY = None
-if len(sys.argv) >= 4 and sys.argv[1] == "--steam":
+if len(_args) >= 3 and _args[0] == "--steam":
     STEAM_MODE = True
-    GAME_DIR = sys.argv[2]
-    TARGET = sys.argv[3]
-    SOURCE_OVERLAY = sys.argv[4] if len(sys.argv) >= 5 and sys.argv[4] else None
+    GAME_DIR = _args[1]
+    TARGET = _args[2]
+    SOURCE_OVERLAY = _args[3] if len(_args) >= 4 and _args[3] else None
     if not os.path.isdir(GAME_DIR):
         sys.exit("refusing: steam game directory not found: " + GAME_DIR)
 else:
-    TARGET = sys.argv[1]
+    TARGET = _args[0]
+
+if SC_MODE:
+    import opencc_t2s
+    if USE_GLOSSARY:
+        opencc_t2s.set_glossary(True)
 
 if not TARGET.endswith(".patchtest"):
     sys.exit("refusing: target must end with .patchtest")
@@ -32,14 +72,25 @@ log("index", len(idx), "bytes")
 
 patched = {}  # english path -> new bytes
 
-# 1. tables
-for twp in sorted(p for p in paths if p.lower().startswith(TW)):
-    enp = "data/balance/" + twp[len(TW):]
-    a, b = st.get(enp), st.get(twp)
-    if a is None or b is None:
+# 1. tables (two bundle-sorted passes so each compressed bundle is decompressed at most once)
+tw_tables = [(p, "data/balance/" + p[len(TW):]) for p in paths if p.lower().startswith(TW)]
+en_shape = {}
+for twp, enp in sorted(tw_tables, key=lambda x: st.bundle_index(x[1])):
+    a = st.get(enp)
+    if a is None:
+        en_shape[enp] = None
+        continue
+    ra = struct.unpack_from("<I", a)[0]
+    wa = (a.find(b"\xbb" * 8) - 4) // max(ra, 1)
+    en_shape[enp] = (ra, wa)
+for twp, enp in sorted(tw_tables, key=lambda x: st.bundle_index(x[0])):
+    sh = en_shape.get(enp)
+    b = st.get(twp)
+    if sh is None or b is None:
         log("SKIP table (not stored locally):", enp); continue
-    ra, rb = struct.unpack_from("<I", a)[0], struct.unpack_from("<I", b)[0]
-    wa, wb = (a.find(b"\xbb" * 8) - 4) // max(ra, 1), (b.find(b"\xbb" * 8) - 4) // max(rb, 1)
+    ra, wa = sh
+    rb = struct.unpack_from("<I", b)[0]
+    wb = (b.find(b"\xbb" * 8) - 4) // max(rb, 1)
     if not (ra == rb and wa == wb):
         # after a game update the translation of a table may lag behind: keep English for it, never break it
         log("SKIP table (shape differs en=%d/%d tw=%d/%d):" % (ra, wa, rb, wb), enp); continue
@@ -55,13 +106,57 @@ import uimerge
 if uimerge.validate(en_ui):
     sys.exit("ABORT: the official English UISettings.xml does not pass the font check (format changed?)")
 new_ui, n_rep, n_ins, n_unpl = uimerge.merge(en_ui, tw_ui)
+if SC_MODE:
+    # Register bundled Noto Sans SC (Regular or SemiBold) and keep Noto Sans CJK TC as fallback.
+    sc_font_file = "Art/2DArt/Fonts/NotoSansSC-SemiBold.ttf" if FONT_BOLD and st.get("art/2dart/fonts/notosanssc-semibold.ttf") is not None else "Art/2DArt/Fonts/NotoSansSC-Regular.ttf"
+    if 'id="NotoSansSC"' not in new_ui:
+        inst_sc = f'<InstalledFont id="NotoSansSC"       \t\t\t\ttypeface="Noto Sans SC"                         \t\t\tvalue="{sc_font_file}"/>'
+        if 'id="NotoSansCJKTC"' in new_ui:
+            new_ui = re.sub(
+                r'(<InstalledFont\b[^>]*\bid="NotoSansCJKTC"[^>]*/>)',
+                r'\1\r\n\t' + inst_sc,
+                new_ui,
+                count=1,
+            )
+        else:
+            new_ui = re.sub(
+                r'(<FallbackFont\b)',
+                inst_sc + r'\r\n\t\1',
+                new_ui,
+                count=1,
+            )
+    new_ui = re.sub(
+        r'(<FallbackFont\b[^>]*\bid="(?:CJK|Any)"[^>]*\bfonts=")([^"]*)(")',
+        lambda m: m.group(0) if "Noto Sans SC" in m.group(2) else f'{m.group(1)}Noto Sans SC,{m.group(2)}{m.group(3)}',
+        new_ui,
+    )
+    new_ui = re.sub(
+        r'(<Font\b[^>]*\btypeface=")Noto Sans CJK TC(")',
+        r'\1Noto Sans SC\2',
+        new_ui,
+    )
+    # The official TW overlay does not override the Quest Tracker fonts, leaving them at small English sizes.
+    qf = QUEST_FONT_SIZES[QUEST_FONT]
+    if qf is not None:
+        new_ui = re.sub(
+            r'(<Font\b[^>]*\bid="QuestDisplayTitleMKB"[^>]*\bsize=")\d+(")',
+            rf'\g<1>{qf[0]}\2',
+            new_ui,
+            count=1,
+        )
+        new_ui = re.sub(
+            r'(<Font\b[^>]*\bid="QuestDisplayInfoMKB"[^>]*\bsize=")\d+(")',
+            rf'\g<1>{qf[1]}\2',
+            new_ui,
+            count=1,
+        )
 problems = uimerge.validate(new_ui)
 if problems or n_unpl:
     sys.exit("ABORT: merged UISettings.xml would crash the game: %s unplaced=%d" % (problems[:3], n_unpl))
 if not new_ui.startswith("﻿"):
     new_ui = "﻿" + new_ui if en_ui.startswith("﻿") else new_ui
 patched["metadata/ui/uisettings.xml"] = new_ui.encode("utf-16le")
-log("uisettings: official tw overlay merged (%d replaced, %d blocks inserted), font check OK" % (n_rep, n_ins))
+log("uisettings: official tw overlay merged (%d replaced, %d blocks inserted, font=%s, questFont=%s), font check OK" % (n_rep, n_ins, ("Noto Sans SC SemiBold" if FONT_BOLD else "Noto Sans SC") if SC_MODE else "Noto Sans CJK TC", QUEST_FONT if SC_MODE else "std"))
 
 # 3. stat descriptions
 def patch_csd(text):
@@ -88,6 +183,8 @@ def patch_csd(text):
                     tw = rest[s + 1:e]
                     break
             if tw:
+                if SC_MODE:
+                    tw = [opencc_t2s.to_simplified(l) for l in tw]
                 out.extend(tw); swapped += 1
             else:
                 out.extend(english)
@@ -98,7 +195,11 @@ def patch_csd(text):
     return "\r\n".join(out), swapped
 
 tot_sw = 0
-for p in sorted(p for p in paths if p.lower().startswith("data/statdescriptions/") and p.lower().endswith(".csd")):
+csd_paths = sorted(
+    (p for p in paths if p.lower().startswith("data/statdescriptions/") and p.lower().endswith(".csd")),
+    key=st.bundle_index,
+)
+for p in csd_paths:
     raw = st.get(p)
     t = raw.decode("utf-16le")
     if 'lang "Traditional Chinese"' not in t:
@@ -155,10 +256,17 @@ def fix_text(s):
                 out[i] = PUNCT[s[i]]; out[j] = PUNCT[s[j]]; n += 1
     return "".join(out), n
 
-def fix_dat(b):
+def fix_dat(b, is_datcl=False, convert_sc=False):
+    sc_cnt = 0
+    if convert_sc:
+        b, sc_cnt = opencc_t2s.convert_dat_sc(b, is_datcl=is_datcl)
+    if is_datcl:
+        # UTF-32LE strings decoded as UTF-16LE split into 1-char segments, so fix_text is a no-op;
+        # leave .datcl64 bytes untouched beyond OpenCC conversion.
+        return b, 0, sc_cnt
     i = b.find(b"\xbb" * 8)
     if i < 0:
-        return b, 0
+        return b, 0, sc_cnt
     head, var = b[:i + 8], b[i + 8:]
     if len(var) % 2:
         var, tail = var[:-1], var[-1:]
@@ -172,20 +280,103 @@ def fix_dat(b):
     ns = "\x00".join(segs)
     nb = ns.encode("utf-16le", "surrogatepass")
     assert len(nb) == len(var)
-    return head + nb + tail, n
+    return head + nb + tail, n, sc_cnt
+
+def mark_main_quests(b, is_datcl=False, prefix="★★"):
+    """Safely prepend prefix (e.g. '★★') to type=0 (main) quest titles in quest.datc64/datcl64
+    by appending new null-terminated strings to the end of var and updating only row[12:20].
+    All existing var bytes and other pointers remain untouched.
+    """
+    mi = b.find(b"\xbb" * 8)
+    if mi < 4:
+        return b, 0
+    rows = struct.unpack_from("<I", b, 0)[0]
+    if rows <= 0 or (mi - 4) % rows != 0:
+        return b, 0
+    width = (mi - 4) // rows
+    if width < 40:
+        return b, 0
+    enc = "utf-32le" if is_datcl else "utf-16le"
+    step = 4 if is_datcl else 2
+    term = b"\x00" * step
+    head = bytearray(b[:mi + 8])
+    var = bytearray(b[mi + 8:])
+    if len(var) % step != 0:
+        return b, 0
+
+    def read_str(ptr):
+        if ptr < 8:
+            return None
+        off = ptr - 8
+        if off < 0 or off >= len(var) or off % step != 0:
+            return None
+        end = off
+        while end + step <= len(var) and var[end:end + step] != term:
+            end += step
+        if end + step > len(var):
+            return None
+        return var[off:end].decode(enc, "ignore")
+
+    # Guard against schema changes in future game updates
+    for r in range(rows):
+        ro = 4 + r * width
+        if read_str(struct.unpack_from("<Q", head, ro)[0]) is None:
+            return b, 0
+        if read_str(struct.unpack_from("<Q", head, ro + 12)[0]) is None:
+            return b, 0
+        if head[ro + 33] > 16:
+            return b, 0
+
+    remap = {}
+    marked = 0
+    pad = b"\x00" * (step * 2)  # match double-null terminator padding
+    for r in range(rows):
+        ro = 4 + r * width
+        if head[ro + 33] != 0:
+            continue
+        old_ptr = struct.unpack_from("<Q", head, ro + 12)[0]
+        if old_ptr in remap:
+            struct.pack_into("<Q", head, ro + 12, remap[old_ptr])
+            marked += 1
+            continue
+        name = read_str(old_ptr)
+        if not name or name.startswith(("WIP", "[DNT]", prefix)):
+            continue
+        new_ptr = len(var) + 8
+        var.extend((prefix + name).encode(enc))
+        var.extend(pad)
+        remap[old_ptr] = new_ptr
+        struct.pack_into("<Q", head, ro + 12, new_ptr)
+        marked += 1
+    return bytes(head) + bytes(var), marked
 
 tot_p = 0
+tot_sc = 0
+tot_mq = 0
 for path in list(patched):
     data = patched[path]
     if path.endswith(".csd"):
         t, c = fix_text(data.decode("utf-16le"))
         nd = t.encode("utf-16le")
     elif path.endswith((".datc64", ".datcl64")):
-        nd, c = fix_dat(data)
+        is_datcl = path.lower().endswith(".datcl64")
+        nd, c, scc = fix_dat(data, is_datcl=is_datcl, convert_sc=SC_MODE)
+        tot_sc += scc
+        if SC_MODE and MARK_MAIN_QUESTS and path.lower() in ("data/balance/quest.datc64", "data/balance/quest.datcl64"):
+            nd, mq = mark_main_quests(nd, is_datcl=is_datcl)
+            tot_mq += mq
+            patched[path] = nd; tot_p += c
+            continue
     else:
         continue
     assert len(nd) == len(data)
     patched[path] = nd; tot_p += c
+if SC_MODE:
+    log("opencc t2s chars converted in tables:", tot_sc, "(glossary=%s)" % ("on" if USE_GLOSSARY else "off"))
+    if MARK_MAIN_QUESTS:
+        log("main quests marked with ★★:", tot_mq)
+    else:
+        log("main quest ★★ marking: off")
 log("punctuation swapped after ASCII:", tot_p)
 
 # ---------------- build new host bundle ----------------
@@ -254,6 +445,7 @@ if STEAM_MODE:
     manifest = {
         "host_bundle": HOST_BUNDLE,
         "files": list(targets.keys()),
+        "lang": "zhs" if SC_MODE else "zh",
     }
     mpath = os.path.join(TARGET, "manifest.json")
     with open(mpath, "w", encoding="utf-8") as mf:

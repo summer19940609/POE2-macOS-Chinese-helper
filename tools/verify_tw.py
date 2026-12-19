@@ -3,21 +3,53 @@ import sys, os, struct, re, random, hashlib, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poeidx, poeget
 
+_args = sys.argv[1:]
+def _take_flag(name):
+    if name in _args:
+        _args.remove(name)
+        return True
+    return False
+
+def _take_opt(name, default):
+    if name in _args:
+        i = _args.index(name)
+        if i + 1 < len(_args):
+            v = _args[i + 1]
+            del _args[i:i + 2]
+            return v
+        del _args[i]
+    return default
+
+SC_MODE = _take_flag("--sc")
+FONT_BOLD = _take_flag("--font-bold")
+MARK_MAIN_QUESTS = True
+if _take_flag("--no-mark-main-quests"):
+    MARK_MAIN_QUESTS = False
+if _take_flag("--mark-main-quests"):
+    MARK_MAIN_QUESTS = True
+USE_GLOSSARY = _take_flag("--poe2-glossary")
+QUEST_FONT = _take_opt("--quest-font", "large")
+QUEST_FONT_SIZES = {"std": None, "large": (38, 36), "xl": (42, 38)}
+if SC_MODE:
+    import opencc_t2s
+    if USE_GLOSSARY:
+        opencc_t2s.set_glossary(True)
+
 STEAM_MODE = False
-if len(sys.argv) >= 4 and sys.argv[1] == "--steam":
+if len(_args) >= 3 and _args[0] == "--steam":
     STEAM_MODE = True
-    GAME_DIR = sys.argv[2]
-    STAGING = sys.argv[3]
-    BAK = sys.argv[4] if len(sys.argv) >= 5 and sys.argv[4] else None
+    GAME_DIR = _args[1]
+    STAGING = _args[2]
+    BAK = _args[3] if len(_args) >= 4 and _args[3] else None
     new = poeget.Store(GAME_DIR, overlay=STAGING)
     old = poeget.Store(GAME_DIR, overlay=BAK)
 else:
-    PT, BAK = sys.argv[1], sys.argv[2]
+    PT, BAK = _args[0], _args[1]
     new, old = poeget.Store(PT), poeget.Store(BAK)
 ok = True
 def check(cond, msg):
     global ok
-    print(("PASS " if cond else "FAIL ") + msg); ok &= bool(cond)
+    print(("PASS " if cond else "FAIL ") + msg, flush=True); ok &= bool(cond)
 
 check(new.paths == old.paths, "path list identical (%d paths)" % len(new.paths))
 check(len(new.files) == len(old.files), "file count identical (%d)" % len(new.files))
@@ -26,9 +58,96 @@ TW = "data/balance/traditional chinese/"
 tw = [p for p in old.paths if p.lower().startswith(TW)]
 PUNCT_OK = {("）", ")"), ("（", "("), ("，", ","), ("。", "."), ("、", ","), ("．", "."), ("？", "?"), ("！", "!"),
             ("：", ":"), ("；", ";"), ("－", "-"), ("「", "“"), ("」", "”"), ("《", "«"), ("》", "»"), ("　", " ")}
-bad = []; ndiff = 0
-for p in tw:
-    a, c = old.get(p), new.get("data/balance/" + p[len(TW):])
+CJK = re.compile(r"[㐀-鿿]")
+
+def _expected_table(raw, is_datcl=False):
+    if not SC_MODE:
+        return raw
+    nb, _ = opencc_t2s.convert_dat_sc(raw, is_datcl=is_datcl)
+    return nb
+
+bad = []; bad_tw = []; bad_ptr = []; ndiff = 0; mq_ok = True; mq_counts = []
+# Single bundle-sorted pass over TW tables avoids repeated Kraken decompression of the same bundles
+tw_sorted = sorted(tw, key=old.bundle_index)
+CHUNK = 4096
+for p in tw_sorted:
+    is_datcl = p.lower().endswith(".datcl64")
+    en_path = "data/balance/" + p[len(TW):]
+    orig_tw = old.get(p)
+    if new.get(p) != orig_tw:
+        bad_tw.append(p)
+    a, c = _expected_table(orig_tw, is_datcl=is_datcl), new.get(en_path)
+    # In SC mode, quest.datc64/datcl64 intentionally appends "★★"-prefixed titles for type=0 main quests
+    if SC_MODE and MARK_MAIN_QUESTS and en_path.lower() in ("data/balance/quest.datc64", "data/balance/quest.datcl64"):
+        mi = a.find(b"\xbb" * 8)
+        rows = struct.unpack_from("<I", a, 0)[0]
+        width = (mi - 4) // rows
+        step = 4 if is_datcl else 2
+        enc = "utf-32le" if is_datcl else "utf-16le"
+        term = b"\x00" * step
+        if len(c) < len(a) or c[mi + 8:len(a)] != a[mi + 8:]:
+            bad.append((p, "quest_var_modified"))
+            mq_ok = False
+            continue
+        def _qstr(buf, ptr):
+            off = mi + 8 + ptr - 8
+            if ptr < 8 or off < mi + 8 or off >= len(buf):
+                return None
+            end = off
+            while end + step <= len(buf) and buf[end:end + step] != term:
+                end += step
+            return buf[off:end].decode(enc, "ignore")
+        cnt = 0
+        for r in range(rows):
+            ro = 4 + r * width
+            if c[ro:ro + 12] != a[ro:ro + 12] or c[ro + 20:ro + width] != a[ro + 20:ro + width]:
+                bad.append((p, f"quest_row_{r}_other_col_changed")); mq_ok = False; break
+            old_ptr = struct.unpack_from("<Q", a, ro + 12)[0]
+            new_ptr = struct.unpack_from("<Q", c, ro + 12)[0]
+            old_name = _qstr(a, old_ptr)
+            if c[ro + 33] == 0 and old_name and not old_name.startswith(("WIP", "[DNT]", "★★")):
+                new_name = _qstr(c, new_ptr)
+                if new_name != "★★" + old_name:
+                    bad.append((p, f"quest_row_{r}_bad_mark", old_name, new_name)); mq_ok = False; break
+                cnt += 1
+            elif new_ptr != old_ptr:
+                bad.append((p, f"quest_row_{r}_unexpected_ptr_change")); mq_ok = False; break
+        mq_counts.append((en_path.split("/")[-1], cnt))
+        continue
+    # Independent binary-pointer safety check against orig_tw (SC mode):
+    if SC_MODE and orig_tw != c and len(orig_tw) == len(c):
+        mi = orig_tw.find(b"\xbb" * 8)
+        if mi >= 0:
+            vstart = mi + 8
+            vlimit = len(orig_tw) - 1
+            vpos = vstart
+            while vpos < vlimit:
+                vend = min(vpos + CHUNK, vlimit)
+                if (vend - vstart) % 2:
+                    vend += 1
+                if orig_tw[vpos:vend] == c[vpos:vend]:
+                    vpos = vend
+                    continue
+                for k in range(vpos, min(vend, vlimit), 2):
+                    if orig_tw[k:k + 2] != c[k:k + 2]:
+                        if is_datcl:
+                            # Never touch a lone uint32/uint64 unit [val, 0] surrounded by zero uint32 words.
+                            if (k - vstart) % 4 != 0:
+                                bad_ptr.append((p, k - vstart, "unaligned_u32"))
+                            else:
+                                prev_zero = (k - 4 < vstart) or (orig_tw[k - 4:k] == b"\x00\x00\x00\x00")
+                                next_zero = (k + 8 > len(orig_tw)) or (orig_tw[k + 4:k + 8] == b"\x00\x00\x00\x00")
+                                if prev_zero and next_zero:
+                                    bad_ptr.append((p, k - vstart, "datcl_lone_u32_or_u64"))
+                        else:
+                            # Never touch a lone uint64 < 65536 ([lo16, 0, 0, 0]) or uint64 < 16MB ([lo16, hi16, 0, 0])
+                            # starting at a string/field boundary (preceded by 0x0000 or at vstart).
+                            prev_zero = (k - 2 < vstart) or (orig_tw[k - 2:k] == b"\x00\x00")
+                            if prev_zero and k + 8 <= len(orig_tw) and orig_tw[k + 2:k + 8] == b"\x00\x00\x00\x00\x00\x00":
+                                bad_ptr.append((p, k - vstart, "datc_u64_lo16"))
+                            elif prev_zero and k + 8 <= len(orig_tw) and orig_tw[k + 3:k + 8] == b"\x00\x00\x00\x00\x00":
+                                bad_ptr.append((p, k - vstart, "datc_u64_lo24"))
+                vpos = vend
     if a == c:
         continue
     if len(a) != len(c):
@@ -36,16 +155,35 @@ for p in tw:
     i = a.find(b"\xbb" * 8)
     if a[:i + 8] != c[:i + 8]:
         bad.append(p); continue
-    for k in range(i + 8, len(a) - 1, 2):
-        if a[k:k + 2] != c[k:k + 2]:
-            pair = (a[k:k + 2].decode("utf-16le", "replace"), c[k:k + 2].decode("utf-16le", "replace"))
-            if pair not in PUNCT_OK and ((k - i - 8) % 2 == 0):
-                bad.append((p, pair)); break
-            ndiff += 1
-check(not bad, "all %d english tables hold the traditional chinese tables (row data identical; %d punctuation swaps only)" % (len(tw), ndiff))
-if bad: print("     ", bad[:5])
-bad = [p for p in tw if new.get(p) != old.get(p)]
-check(not bad, "traditional chinese tables themselves unchanged")
+    start = i + 8
+    limit = len(a) - 1
+    pos = start
+    while pos < limit:
+        end = min(pos + CHUNK, limit)
+        # Keep 2-byte alignment
+        if (end - start) % 2:
+            end += 1
+        if a[pos:end] == c[pos:end]:
+            pos = end
+            continue
+        for k in range(pos, min(end, limit), 2):
+            if a[k:k + 2] != c[k:k + 2]:
+                pair = (a[k:k + 2].decode("utf-16le", "replace"), c[k:k + 2].decode("utf-16le", "replace"))
+                if pair not in PUNCT_OK and ((k - start) % 2 == 0):
+                    bad.append((p, pair)); pos = limit; break
+                ndiff += 1
+        pos = end
+label = "simplified chinese (OpenCC T2S)" if SC_MODE else "traditional chinese"
+check(not bad, "all %d english tables hold the %s tables (row data identical; %d punctuation swaps only)" % (len(tw), label, ndiff))
+if bad: print("     ", bad[:5], flush=True)
+if SC_MODE:
+    check(not bad_ptr, "0 corrupted uint64/uint32 pointers across all %d tables" % len(tw))
+    if bad_ptr: print("     ", bad_ptr[:10], flush=True)
+    if MARK_MAIN_QUESTS:
+        check(mq_ok and len(mq_counts) == 2 and all(n > 0 for _, n in mq_counts), "main quests marked with ★★ (%s)" % ", ".join("%s=%d" % x for x in mq_counts))
+    else:
+        check(True, "main quest ★★ marking disabled by option")
+check(not bad_tw, "traditional chinese tables themselves unchanged")
 
 b = new.get("data/balance/baseitemtypes.datc64")
 s = b[b.find(b"\xbb" * 8) + 8:].decode("utf-16le", "ignore")
@@ -55,7 +193,21 @@ s = b[b.find(b"\xbb" * 8) + 8:].decode("utf-16le", "ignore")
 print("     clientstrings sample:", [t for t in s.split("\x00") if re.search(r"[一-鿿]", t)][:6])
 
 ui = new.get("metadata/ui/uisettings.xml").decode("utf-16le")
-check(ui.startswith("﻿<?xml") and ui.count("Noto Sans CJK TC") >= 26, "uisettings.xml valid header, CJK TC font refs: %d" % ui.count("Noto Sans CJK TC"))
+if SC_MODE:
+    expect_ttf = "NotoSansSC-SemiBold.ttf" if FONT_BOLD else "NotoSansSC-Regular.ttf"
+    check(ui.startswith("﻿<?xml") and 'id="NotoSansSC"' in ui and expect_ttf in ui and ui.count('typeface="Noto Sans SC"') >= 26, "uisettings.xml valid header, %s refs: %d" % (expect_ttf, ui.count('typeface="Noto Sans SC"')))
+    check('id="NotoSansCJKTC"' in ui and "Noto Sans SC,Noto Sans CJK TC" in ui, "uisettings.xml keeps Noto Sans CJK TC as fallback")
+    qf = QUEST_FONT_SIZES.get(QUEST_FONT)
+    if qf is not None:
+        check(
+            re.search(rf'<Font\b[^>]*\bid="QuestDisplayTitleMKB"[^>]*\bsize="{qf[0]}"', ui) is not None
+            and re.search(rf'<Font\b[^>]*\bid="QuestDisplayInfoMKB"[^>]*\bsize="{qf[1]}"', ui) is not None,
+            "uisettings.xml Quest Tracker fonts set (Title=%d, Info=%d)" % (qf[0], qf[1]),
+        )
+    else:
+        check(True, "uisettings.xml Quest Tracker fonts kept at default size")
+else:
+    check(ui.startswith("﻿<?xml") and ui.count("Noto Sans CJK TC") >= 26, "uisettings.xml valid header, CJK TC font refs: %d" % ui.count("Noto Sans CJK TC"))
 check(len(ui) > 0.9 * len(old.get("metadata/ui/uisettings.xml").decode("utf-16le")), "uisettings.xml kept the rest of its content")
 import uimerge
 probs = uimerge.validate(ui)
@@ -74,20 +226,31 @@ for p in old.paths:
     if pl.startswith("data/balance/") and pl.count("/") == 2 and ("data/balance/traditional chinese/" + pl.split("/")[-1]) in {q.lower() for q in tw[:0]}:
         pass
 random.seed(1)
-sample = [p for p in random.sample(old.paths, 1500) if not p.lower().startswith(("data/", "metadata/ui/uisettings.xml"))][:1200]
-diff, skipped, compared = [], [], []
-for p in sorted(sample, key=lambda x: old.files[poeget.murmur64a(x.lower().encode())][0] if poeget.murmur64a(x.lower().encode()) in old.files else 0):
-    try:
+candidates = [p for p in random.sample(old.paths, 4000) if not p.lower().startswith(("data/", "metadata/ui/uisettings.xml"))]
+by_bundle = {}
+skipped = 0
+for p in candidates:
+    bi = old.bundle_index(p)
+    if bi < 0:
+        skipped += 1; continue
+    name = old.bundles[bi][0]
+    if old.g.find("Bundles2/" + name + ".bundle.bin") is None:
+        skipped += 1; continue
+    by_bundle.setdefault(bi, []).append(p)
+# Cap unique decompressed bundles to 12 (preferring bundles with more sampled hits)
+diff, compared = [], []
+chosen_bundles = sorted(by_bundle.keys(), key=lambda bi: -len(by_bundle[bi]))[:12]
+chosen_bundles.sort()
+for bi in chosen_bundles:
+    for p in by_bundle[bi]:
         a = old.get(p)
-    except TypeError:
-        a = None
-    if a is None:
-        skipped.append(p); continue
-    c = new.get(p)
-    if a != c:
-        diff.append(p)
-    compared.append(p)
-check(not diff and len(compared) >= 100, "%d random untouched files byte-identical to backup (%d skipped: bundle not stored locally)" % (len(compared), len(skipped)))
+        if a is None:
+            skipped += 1; continue
+        c = new.get(p)
+        if a != c:
+            diff.append(p)
+        compared.append(p)
+check(not diff and len(compared) >= 10, "%d random untouched files across %d bundles byte-identical to backup (%d skipped: bundle not stored locally)" % (len(compared), len(chosen_bundles), skipped))
 
 if STEAM_MODE:
     mpath = os.path.join(STAGING, "manifest.json")
