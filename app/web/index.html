@@ -65,14 +65,15 @@
 
   #app {
     width: 100%;
-    max-width: 960px;
+    max-width: 1120px;
     height: 100%;
-    min-height: 520px;
+    min-height: 0;
     margin: 0 auto;
-    padding: 16px 24px 18px;
+    padding: 12px 16px 12px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
+    overflow: hidden;
   }
 
   /* ── 顶部栏 ── */
@@ -607,57 +608,103 @@
   }
   .upd-prog-text.bad { color: var(--red); font-weight: 500; }
 
-  /* ── 顶部 3-Tab 分栏（蓝白克制风格）── */
+  /* ── 顶部紧凑双 Tab + 双栏控制台（零大面积留白，终端常驻）── */
+  .top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   .tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    padding: 3px;
-    border-radius: 10px;
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 9px;
     background: var(--surface);
     border: 1px solid var(--border);
-    gap: 3px;
+    gap: 2px;
   }
   .tabs button {
     border: 0;
     background: transparent;
     color: var(--ink-2);
-    font: 600 13px/1 var(--sans);
-    height: 32px;
-    border-radius: 7px;
+    font: 600 12px/1 var(--sans);
+    height: 24px;
+    padding: 0 12px;
+    border-radius: 6px;
     cursor: pointer;
     transition: background .15s, color .15s;
+    white-space: nowrap;
   }
   .tabs button:hover:not(.on) { background: var(--surface-sub); color: var(--ink); }
   .tabs button.on { background: var(--accent-soft); color: var(--accent); }
-  .pane { display: flex; flex-direction: column; gap: 12px; }
+  .pane { display: flex; flex-direction: column; gap: 10px; flex: none; }
   .pane[hidden] { display: none; }
+  .dash {
+    display: grid;
+    grid-template-columns: 1.04fr 1fr;
+    gap: 10px;
+    align-items: stretch;
+  }
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+  }
+  .card.fill { flex: 1; display: flex; flex-direction: column; }
+  .status-body { padding: 12px 14px 10px; }
+  .status-top { margin-bottom: 6px; }
+  .dir-strip { padding: 7px 14px; gap: 8px; }
+  .actions { gap: 8px; }
+  .action-row { gap: 8px; }
+  .btn { height: 38px; font-size: 13.5px; }
+  .btn.launch { height: 38px; }
+  .log-card { min-height: 150px; }
 
-  /* ── 增强 / 过滤器设置卡片 ── */
-  .panel-sec { padding: 13px 16px; border-top: 1px solid var(--border); }
+  /* ── 紧凑开关网格卡片 ── */
+  .panel-sec { padding: 10px 13px; border-top: 1px solid var(--border); }
   .panel-sec:first-child { border-top: 0; }
   .sec-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
-  .sec-title { font-size: 12.5px; font-weight: 700; color: var(--ink); }
-  .sec-note { font-size: 11.5px; color: var(--ink-3); }
+  .sec-title { font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; }
+  .sec-note { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opt-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+  .opt-tile {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--surface-sub);
+    min-width: 0;
+  }
+  .opt-tile.wide { grid-column: 1 / -1; }
   .opt-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 6px 0;
+    gap: 10px;
+    padding: 6px 0 0;
+    margin-top: 6px;
+    border-top: 1px dashed var(--border);
   }
-  .opt-label { font-size: 13px; color: var(--ink); }
-  .opt-sub { display: block; font-size: 11.5px; color: var(--ink-3); margin-top: 1px; }
+  .opt-label { font-size: 12px; font-weight: 550; color: var(--ink); line-height: 1.3; min-width: 0; }
+  .opt-sub { display: block; font-size: 10.5px; font-weight: 400; color: var(--ink-3); margin-top: 1px; }
   .sw {
     position: relative;
     display: inline-block;
-    width: 38px;
-    height: 22px;
+    width: 34px;
+    height: 20px;
     flex: none;
   }
   .sw input { opacity: 0; width: 0; height: 0; position: absolute; }
@@ -672,31 +719,40 @@
   .sw span::before {
     content: "";
     position: absolute;
-    top: 3px;
-    left: 3px;
-    width: 16px;
-    height: 16px;
+    top: 2.5px;
+    left: 2.5px;
+    width: 15px;
+    height: 15px;
     border-radius: 50%;
     background: #fff;
     box-shadow: 0 1px 2px rgba(15, 23, 42, .18);
     transition: transform .16s;
   }
   .sw input:checked + span { background: var(--accent); }
-  .sw input:checked + span::before { transform: translateX(16px); }
+  .sw input:checked + span::before { transform: translateX(14px); }
   .sw input:disabled + span { opacity: .45; cursor: not-allowed; }
   .preset-row {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
-    gap: 8px;
-    margin-top: 8px;
+    gap: 7px;
+    margin-top: 7px;
   }
   .ini-summary {
-    font: 11.5px/1.5 var(--mono);
+    font: 11px/1.4 var(--mono);
     color: var(--ink-2);
     background: var(--surface-sub);
     border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 6px 10px;
+    border-radius: 7px;
+    padding: 5px 9px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .link-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
   }
   .filter-top {
     display: flex;
@@ -718,11 +774,11 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-top: 9px;
+    margin-top: 8px;
     flex-wrap: wrap;
   }
   .filter-list {
-    max-height: 170px;
+    max-height: 210px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -761,6 +817,10 @@
     border: 1px dashed var(--border);
     border-radius: 8px;
   }
+  @media (max-width: 780px) {
+    #app { overflow-y: auto; }
+    .dash { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
@@ -768,157 +828,165 @@
   <header class="topbar">
     <div class="brand-title">
       <h1>流放之路 2 汉化助手</h1>
-      <span class="ver-tag" id="ver">v1.0.6</span>
+      <span class="ver-tag" id="ver">v1.0.19</span>
     </div>
-    <div class="toolbar">
-      <button type="button" class="icon-btn" id="refresh" title="重新检测" aria-label="重新检测">
-        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-      </button>
-      <button type="button" class="icon-btn" id="bUpd" title="检查更新" aria-label="检查更新">
-        <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-      </button>
-      <button type="button" class="icon-btn" id="bHelp" title="说明" aria-label="说明">?</button>
+    <div class="top-right">
+      <nav class="tabs" role="tablist" aria-label="功能分页">
+        <button type="button" id="tabMain" class="on" role="tab" aria-selected="true">控制台</button>
+        <button type="button" id="tabFilter" role="tab" aria-selected="false">过滤器</button>
+      </nav>
+      <div class="toolbar">
+        <button type="button" class="icon-btn" id="refresh" title="重新检测" aria-label="重新检测">
+          <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="bUpd" title="检查更新" aria-label="检查更新">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="bHelp" title="说明" aria-label="说明">?</button>
+      </div>
     </div>
   </header>
 
-  <nav class="tabs" role="tablist" aria-label="功能分页">
-    <button type="button" id="tabMain" class="on" role="tab" aria-selected="true">汉化</button>
-    <button type="button" id="tabEnhance" role="tab" aria-selected="false">增强</button>
-    <button type="button" id="tabFilter" role="tab" aria-selected="false">过滤器</button>
-  </nav>
-
   <div class="pane" id="paneMain">
-    <section class="card">
-      <div class="status-body">
-        <div class="status-top">
-          <span class="eyebrow">当前语言</span>
-          <div class="pills">
-            <span class="pill" id="modePill" style="display:none"></span>
-            <span class="pill run" id="running" style="display:none">运行中</span>
+    <div class="dash">
+      <div class="col">
+        <section class="card">
+          <div class="status-body">
+            <div class="status-top">
+              <span class="eyebrow">当前语言</span>
+              <div class="pills">
+                <span class="pill" id="modePill" style="display:none"></span>
+                <span class="pill run" id="running" style="display:none">运行中</span>
+              </div>
+            </div>
+            <div class="state-line">
+              <div class="state-badge" id="state"><span class="state-dot"></span><span id="stateText">识别中…</span></div>
+              <div class="seg" role="group" aria-label="目标汉化语言">
+                <button type="button" id="langZH" class="on">繁中</button>
+                <button type="button" id="langZHS">简中</button>
+              </div>
+            </div>
+            <div class="gamever" id="gamever"></div>
           </div>
-        </div>
-        <div class="state-line">
-          <div class="state-badge" id="state"><span class="state-dot"></span><span id="stateText">识别中…</span></div>
-          <div class="seg" role="group" aria-label="目标汉化语言">
-            <button type="button" id="langZH" class="on">繁中</button>
-            <button type="button" id="langZHS">简中</button>
+          <div class="dir-strip">
+            <span class="dir-label">游戏目录</span>
+            <div class="path" id="path">正在识别游戏目录…</div>
+            <div class="dir-btns">
+              <button type="button" class="btn xs" id="choose">更改</button>
+              <button type="button" class="btn xs" id="open">打开</button>
+            </div>
           </div>
-        </div>
-        <div class="gamever" id="gamever"></div>
-      </div>
-      <div class="dir-strip">
-        <span class="dir-label">游戏目录</span>
-        <div class="path" id="path">正在识别游戏目录…</div>
-        <div class="dir-btns">
-          <button type="button" class="btn xs" id="choose">更改</button>
-          <button type="button" class="btn xs" id="open">打开</button>
-        </div>
-      </div>
-      <div class="dir-strip" id="backupRow">
-        <span class="dir-label">原版备份</span>
-        <span class="bak-tag" id="backupTag">未备份</span>
-        <div class="path" id="backupPath">—</div>
-        <div class="dir-btns">
-          <button type="button" class="btn xs" id="openBackup" disabled>打开</button>
-        </div>
-      </div>
-    </section>
-
-    <section class="actions">
-      <div class="action-row">
-        <button type="button" class="btn primary" id="zh">一键汉化</button>
-        <button type="button" class="btn" id="en">还原英文</button>
-      </div>
-      <button type="button" class="btn launch" id="launch"><span id="launchText">进入游戏</span></button>
-      <div class="sub-row" id="v1row" style="display:none">
-        <button type="button" class="btn xs" id="v1">切回上一版繁中（备用）</button>
-      </div>
-    </section>
-  </div>
-
-  <div class="pane" id="paneEnhance" hidden>
-    <section class="card">
-      <div class="panel-sec">
-        <div class="sec-head">
-          <span class="sec-title">简中补丁选项</span>
-          <span class="sec-note">自动保存 · 下次「一键汉化（简中）」生效</span>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">加粗字体（NotoSansSC-SemiBold）<span class="opt-sub">使用游戏自带加粗字库，高分屏笔画更清晰</span></div>
-          <label class="sw"><input type="checkbox" id="optBold"><span></span></label>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">主线任务 ★★ 标注<span class="opt-sub">仅在主线（type=0）标题前追加 ★★，不删减文字</span></div>
-          <label class="sw"><input type="checkbox" id="optStars"><span></span></label>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">常用术语微调词典<span class="opt-sub">等长替换少量台译（如 流亡黯道→流放之路、丝克玛→塞凯玛）</span></div>
-          <label class="sw"><input type="checkbox" id="optGlossary"><span></span></label>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">任务追踪字号<span class="opt-sub">右侧任务标题 / 目标文字大小（uisettings.xml）</span></div>
-          <div class="seg" role="group" aria-label="任务追踪字号">
-            <button type="button" id="qfStd">标准</button>
-            <button type="button" id="qfLarge" class="on">偏大</button>
-            <button type="button" id="qfXL">大号</button>
+          <div class="dir-strip" id="backupRow">
+            <span class="dir-label">原版备份</span>
+            <span class="bak-tag" id="backupTag">未备份</span>
+            <div class="path" id="backupPath">—</div>
+            <div class="dir-btns">
+              <button type="button" class="btn xs" id="openBackup" disabled>打开</button>
+            </div>
           </div>
-        </div>
+        </section>
+
+        <section class="actions">
+          <div class="action-row">
+            <button type="button" class="btn primary" id="zh">一键汉化</button>
+            <button type="button" class="btn" id="en">还原英文</button>
+          </div>
+          <button type="button" class="btn launch" id="launch"><span id="launchText">进入游戏</span></button>
+          <div class="sub-row" id="v1row" style="display:none">
+            <button type="button" class="btn xs" id="v1">切回上一版繁中（备用）</button>
+          </div>
+        </section>
+
+        <section class="card fill">
+          <div class="panel-sec">
+            <div class="sec-head">
+              <span class="sec-title">Mac 画面预设（.ini）</span>
+              <span class="sec-note">退出游戏切换 · 自动备份</span>
+            </div>
+            <div class="ini-summary" id="iniSummary">正在读取 poe2_production_Config.ini…</div>
+            <div class="preset-row">
+              <button type="button" class="btn xs" id="preFps60">保 60 帧 (1080p)</button>
+              <button type="button" class="btn xs" id="pre2k">清晰 2K</button>
+              <button type="button" class="btn xs" id="preRestore">恢复备份</button>
+            </div>
+          </div>
+          <div class="panel-sec">
+            <div class="link-row">
+              <span class="dir-label">常用</span>
+              <button type="button" class="btn xs" id="qlTrade">官方市集</button>
+              <button type="button" class="btn xs" id="qlDb">PoE2DB</button>
+              <button type="button" class="btn xs" id="qlFb">FilterBlade</button>
+              <button type="button" class="btn xs" id="qlMaxroll">Maxroll</button>
+              <button type="button" class="btn xs" id="openPrefs">Preferences</button>
+            </div>
+          </div>
+        </section>
       </div>
 
-      <div class="panel-sec">
-        <div class="sec-head">
-          <span class="sec-title">双语与界面（.ini）</span>
-          <span class="sec-note">需先退出游戏 · 重启生效</span>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">物品显示英文原名</div>
-          <label class="sw"><input type="checkbox" id="iniEngItems"><span></span></label>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">技能显示英文原名</div>
-          <label class="sw"><input type="checkbox" id="iniEngSkills"><span></span></label>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">精简 F1 性能面板（single）<span class="opt-sub">切换为单行精简布局并关闭柱状条（启动后按 F1 唤出）</span></div>
-          <label class="sw"><input type="checkbox" id="iniPerfCompact"><span></span></label>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">高对比 Tab 地图边界<span class="opt-sub">轮廓拉满（1.0）、压低底色（0.15），边界线更清晰</span></div>
-          <label class="sw"><input type="checkbox" id="iniMapClear"><span></span></label>
-        </div>
-        <div class="opt-row">
-          <div class="opt-label">战斗与刷图体验增强<span class="opt-sub">头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音 / 关三重缓冲</span></div>
-          <label class="sw"><input type="checkbox" id="iniQol"><span></span></label>
-        </div>
-      </div>
+      <div class="col">
+        <section class="card">
+          <div class="panel-sec">
+            <div class="sec-head">
+              <span class="sec-title">简中补丁选项</span>
+              <span class="sec-note">选完直接点左侧「一键汉化」生效</span>
+            </div>
+            <div class="opt-grid">
+              <div class="opt-tile">
+                <div class="opt-label">加粗字体<span class="opt-sub">NotoSansSC-SemiBold</span></div>
+                <label class="sw"><input type="checkbox" id="optBold"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">主线 ★★ 标注<span class="opt-sub">仅主线 type=0 前置</span></div>
+                <label class="sw"><input type="checkbox" id="optStars"><span></span></label>
+              </div>
+              <div class="opt-tile wide">
+                <div class="opt-label">常用术语微调词典<span class="opt-sub">等长替换少量台译（流亡黯道→流放之路、丝克玛→塞凯玛等）</span></div>
+                <label class="sw"><input type="checkbox" id="optGlossary"><span></span></label>
+              </div>
+            </div>
+            <div class="opt-row">
+              <div class="opt-label">任务追踪字号<span class="opt-sub">右侧任务标题 / 目标文字大小</span></div>
+              <div class="seg" role="group" aria-label="任务追踪字号">
+                <button type="button" id="qfStd">标准</button>
+                <button type="button" id="qfLarge" class="on">偏大</button>
+                <button type="button" id="qfXL">大号</button>
+              </div>
+            </div>
+          </div>
+        </section>
 
-      <div class="panel-sec">
-        <div class="sec-head">
-          <span class="sec-title">Mac 画面预设（.ini）</span>
-          <span class="sec-note">需先退出游戏 · 首次改动自动备份</span>
-        </div>
-        <div class="ini-summary" id="iniSummary">正在读取 poe2_production_Config.ini…</div>
-        <div class="preset-row">
-          <button type="button" class="btn sm" id="preFps60">保 60 帧 (1080p)</button>
-          <button type="button" class="btn sm" id="pre2k">清晰 2K</button>
-          <button type="button" class="btn sm" id="preRestore">恢复备份</button>
-        </div>
+        <section class="card fill">
+          <div class="panel-sec">
+            <div class="sec-head">
+              <span class="sec-title">双语与界面（.ini）</span>
+              <span class="sec-note">退出游戏切换 · 无需重打汉化</span>
+            </div>
+            <div class="opt-grid">
+              <div class="opt-tile">
+                <div class="opt-label">物品英文原名<span class="opt-sub">方便查市集</span></div>
+                <label class="sw"><input type="checkbox" id="iniEngItems"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">技能英文原名<span class="opt-sub">方便抄 BD</span></div>
+                <label class="sw"><input type="checkbox" id="iniEngSkills"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">精简 F1 面板<span class="opt-sub">single 单行模式</span></div>
+                <label class="sw"><input type="checkbox" id="iniPerfCompact"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">高对比 Tab 地图<span class="opt-sub">轮廓 1 / 底色 0.15</span></div>
+                <label class="sw"><input type="checkbox" id="iniMapClear"><span></span></label>
+              </div>
+              <div class="opt-tile wide">
+                <div class="opt-label">战斗与刷图体验增强（6 合 1）<span class="opt-sub">头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音 / 关三重缓冲</span></div>
+                <label class="sw"><input type="checkbox" id="iniQol"><span></span></label>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
-
-      <div class="panel-sec">
-        <div class="sec-head">
-          <span class="sec-title">常用外链与目录</span>
-          <span class="sec-note">默认浏览器 / Finder 打开</span>
-        </div>
-        <div class="filter-actions" style="margin-top:0">
-          <button type="button" class="btn xs" id="qlTrade">官方市集</button>
-          <button type="button" class="btn xs" id="qlDb">PoE2DB</button>
-          <button type="button" class="btn xs" id="qlFb">FilterBlade</button>
-          <button type="button" class="btn xs" id="qlMaxroll">Maxroll</button>
-          <button type="button" class="btn xs" id="openPrefs">打开 Preferences</button>
-        </div>
-      </div>
-    </section>
+    </div>
   </div>
 
   <div class="pane" id="paneFilter" hidden>
@@ -1484,11 +1552,10 @@ window.__demo = (kind) => {
 
 const firstLoad = refresh(false);
 
-// ── 分页切换 ──
+// ── 分页切换（控制台 / 过滤器）──
 function switchTab(name) {
   for (const [t, b, p] of [
     ["main", "tabMain", "paneMain"],
-    ["enhance", "tabEnhance", "paneEnhance"],
     ["filter", "tabFilter", "paneFilter"],
   ]) {
     const on = t === name;
@@ -1496,11 +1563,10 @@ function switchTab(name) {
     $(b).setAttribute("aria-selected", on ? "true" : "false");
     $(p).hidden = !on;
   }
-  if (name === "enhance") loadEnhance();
+  if (name === "main") loadEnhance();
   if (name === "filter") loadFilters();
 }
 $("tabMain").onclick = () => switchTab("main");
-$("tabEnhance").onclick = () => switchTab("enhance");
 $("tabFilter").onclick = () => switchTab("filter");
 
 // ── 增强选项 & .ini 预设 ──
