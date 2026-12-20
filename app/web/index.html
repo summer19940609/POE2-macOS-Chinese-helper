@@ -7,6 +7,7 @@
 <style>
   :root {
     color-scheme: light dark;
+    accent-color: var(--accent);
     --bg: #f5f7fb;
     --surface: #ffffff;
     --surface-sub: #f8fafc;
@@ -20,6 +21,7 @@
     --accent-soft: #eff6ff;
     --accent-soft-hover: #dbeafe;
     --accent-line: #bfdbfe;
+    --focus-ring: rgba(37, 99, 235, .14);
     --red: #dc2626;
     --red-soft: #fef2f2;
     --red-line: #fecaca;
@@ -43,6 +45,7 @@
       --accent-soft: rgba(59, 130, 246, .16);
       --accent-soft-hover: rgba(59, 130, 246, .24);
       --accent-line: rgba(96, 165, 250, .35);
+      --focus-ring: rgba(59, 130, 246, .24);
       --red: #f87171;
       --red-soft: rgba(248, 113, 113, .14);
       --red-line: rgba(248, 113, 113, .32);
@@ -51,17 +54,37 @@
   }
 
   * { box-sizing: border-box; }
-  button:focus { outline: none; }
+  button:focus, select:focus { outline: none; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  html, body { margin: 0; height: 100%; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+  }
+  *, *::before, *::after {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .path, .filter-name, #log, #log .line, .dlg-body, .dlg-body :not(button), input, textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: text;
+  }
+  #log .line::before, .term-mark {
+    -webkit-user-select: none;
+    user-select: none;
+  }
   body {
     background: var(--bg);
     color: var(--ink);
     font: 13.5px/1.55 var(--sans);
     -webkit-font-smoothing: antialiased;
-    user-select: none;
-    overflow: auto;
+    overflow: hidden;
   }
+  button, a, svg, img { -webkit-user-drag: none; }
 
   #app {
     width: 100%;
@@ -125,6 +148,8 @@
     transition: background .15s, color .15s, border-color .15s;
   }
   .icon-btn:hover { background: var(--surface-sub); color: var(--ink); border-color: var(--border-strong); }
+  .icon-btn:disabled { opacity: .55; cursor: wait; }
+  .icon-btn.spinning svg { animation: r .7s linear infinite; }
   .icon-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   #bUpd.has::after {
     content: "";
@@ -240,13 +265,23 @@
     font-size: 12px;
     line-height: 1.55;
     color: var(--ink-3);
-    min-height: 18px;
+    min-height: 40px;
+  }
+  .gamever-main {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .gamever-meta {
     display: block;
     font-size: 11.5px;
     color: var(--ink-3);
     margin-top: 2px;
+    min-height: 18px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .gamever.new {
     color: var(--red);
@@ -298,7 +333,9 @@
     white-space: nowrap;
     flex: 1;
     min-width: 0;
+    -webkit-user-select: text;
     user-select: text;
+    cursor: text;
   }
   .dir-btns {
     display: flex;
@@ -353,6 +390,13 @@
     border-color: var(--accent-line);
     color: var(--accent);
   }
+  .btn.launch .spin {
+    width: 13px;
+    height: 13px;
+    border-color: currentColor;
+    border-right-color: transparent;
+    flex: none;
+  }
   .btn.launch:hover:not(:disabled) {
     background: var(--accent-soft-hover);
     border-color: var(--accent);
@@ -405,6 +449,7 @@
     font: 700 12px/1 var(--mono);
     color: #60a5fa;
     flex: none;
+    -webkit-user-select: none;
     user-select: none;
   }
   .log-title {
@@ -473,7 +518,9 @@
     white-space: pre-wrap;
     word-break: break-word;
     color: #e2e8f0;
+    -webkit-user-select: text;
     user-select: text;
+    cursor: text;
     scrollbar-color: #334155 #0f172a;
     scrollbar-width: thin;
   }
@@ -489,6 +536,7 @@
     content: "› ";
     color: #60a5fa;
     font-weight: 700;
+    -webkit-user-select: none;
     user-select: none;
   }
   #log .line.ok { color: #7dd3fc; font-weight: 600; }
@@ -548,6 +596,7 @@
     font-size: 13px;
     line-height: 1.65;
     color: var(--ink-2);
+    -webkit-user-select: text;
     user-select: text;
   }
   #help .dlg-head { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
@@ -652,7 +701,7 @@
   }
   .card.fill { flex: 1; display: flex; flex-direction: column; }
   .status-body { padding: 12px 14px 10px; }
-  .status-top { margin-bottom: 6px; }
+  .status-top { margin-bottom: 6px; min-height: 22px; }
   .dir-strip { padding: 7px 14px; gap: 8px; }
   .actions { gap: 8px; }
   .action-row { gap: 8px; }
@@ -759,16 +808,61 @@
     align-items: center;
     gap: 8px;
   }
-  .sel {
+  .sel-wrap {
+    position: relative;
     flex: 1;
     min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+  .sel {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
     height: 32px;
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--ink);
     font: 500 12.5px/1 var(--sans);
-    padding: 0 10px;
+    padding: 0 32px 0 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, box-shadow .15s;
+  }
+  .sel:hover:not(:disabled) {
+    background: var(--surface-sub);
+    border-color: var(--border-strong);
+  }
+  .sel:focus,
+  .sel:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .sel:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+  }
+  .sel-arrow {
+    position: absolute;
+    right: 10px;
+    width: 14px;
+    height: 14px;
+    color: var(--ink-3);
+    pointer-events: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: color .15s;
+  }
+  .sel-wrap:hover .sel:not(:disabled) + .sel-arrow,
+  .sel-wrap .sel:focus + .sel-arrow {
+    color: var(--accent);
   }
   .filter-actions {
     display: flex;
@@ -802,6 +896,8 @@
     white-space: nowrap;
     flex: 1;
     min-width: 0;
+    -webkit-user-select: text;
+    user-select: text;
   }
   .filter-meta {
     font-size: 11px;
@@ -866,7 +962,7 @@
                 <button type="button" id="langZHS">简中</button>
               </div>
             </div>
-            <div class="gamever" id="gamever"></div>
+            <div class="gamever" id="gamever"><span class="gamever-main">正在查询游戏版本…</span><span class="gamever-meta">&nbsp;</span></div>
           </div>
           <div class="dir-strip">
             <span class="dir-label">游戏目录</span>
@@ -997,15 +1093,18 @@
           <span class="sec-note">Preferences/ItemFilters/ · 完全官方允许</span>
         </div>
         <div class="filter-top">
-          <select class="sel" id="nsTier" aria-label="NeverSink 过滤器严格度">
-            <option value="0-SOFT">NeverSink 0-SOFT（宽松 · 适合开荒）</option>
-            <option value="1-REGULAR" selected>NeverSink 1-REGULAR（常规 · 推荐）</option>
-            <option value="2-SEMI-STRICT">NeverSink 2-SEMI-STRICT（半严格）</option>
-            <option value="3-STRICT">NeverSink 3-STRICT（严格 · 异界）</option>
-            <option value="4-VERY-STRICT">NeverSink 4-VERY-STRICT（非常严格）</option>
-            <option value="5-UBER-STRICT">NeverSink 5-UBER-STRICT（超严格）</option>
-            <option value="6-UBER-PLUS-STRICT">NeverSink 6-UBER-PLUS-STRICT（极严）</option>
-          </select>
+          <div class="sel-wrap">
+            <select class="sel" id="nsTier" aria-label="NeverSink 过滤器严格度">
+              <option value="0-SOFT">NeverSink 0-SOFT（宽松 · 适合开荒）</option>
+              <option value="1-REGULAR" selected>NeverSink 1-REGULAR（常规 · 推荐）</option>
+              <option value="2-SEMI-STRICT">NeverSink 2-SEMI-STRICT（半严格）</option>
+              <option value="3-STRICT">NeverSink 3-STRICT（严格 · 异界）</option>
+              <option value="4-VERY-STRICT">NeverSink 4-VERY-STRICT（非常严格）</option>
+              <option value="5-UBER-STRICT">NeverSink 5-UBER-STRICT（超严格）</option>
+              <option value="6-UBER-PLUS-STRICT">NeverSink 6-UBER-PLUS-STRICT（极严）</option>
+            </select>
+            <svg class="sel-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
           <button type="button" class="btn primary sm" id="nsDownload">下载安装</button>
         </div>
         <div class="filter-actions">
@@ -1248,8 +1347,11 @@ function render(i) {
   $("en").disabled = lock || !i.hasOfficial || i.state === "EN";
   $("v1").disabled = lock || !i.hasV1;
   $("v1row").style.display = i.hasV1 ? "" : "none";
-  $("launch").disabled = i.busy || !i.valid || i.running;
-  $("launchText").textContent = i.state === "ZHS" ? "进入游戏（简体中文）" : i.state === "ZH" ? "进入游戏（繁体中文）" : "进入游戏（英文原版）";
+  $("launch").disabled = launching || i.busy || !i.valid || i.running;
+  if (!launching) {
+    $("launchText").innerHTML = "";
+    $("launchText").textContent = i.state === "ZHS" ? "进入游戏（简体中文）" : i.state === "ZH" ? "进入游戏（繁体中文）" : "进入游戏（英文原版）";
+  }
   $("open").disabled = !i.valid;
   if (!i.toolsOK) setLog(["❌ 找不到汉化工具（tools/ 与 lib/），请重新安装本软件。"]);
   if (i.version) $("ver").textContent = "v" + i.version;
@@ -1316,7 +1418,37 @@ async function act(method, confirmText, ...args) {
 $("zh").onclick = () => act("Svc.LocalizeLang", "", targetLang);
 $("en").onclick = () => act("Svc.Restore", info.mode === "steam" ? "确定用英文原版备份还原 Steam 游戏文件吗？" : "确定用英文原版副本覆盖当前的 Content.ggpk 吗？");
 $("v1").onclick = () => act("Svc.RestoreV1", "确定用上一版繁中覆盖当前的 Content.ggpk 吗？");
-$("refresh").onclick = async () => { await refresh(true); checkGame(true); };
+$("refresh").onclick = async () => {
+  const btn = $("refresh");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.classList.add("spinning");
+  const t0 = Date.now();
+  if (!polling) setLog(["正在重新检测游戏状态、版本与本地配置……"]);
+  try {
+    await refresh(true);
+    const [, g] = await Promise.all([
+      loadEnhance(),
+      checkGame(true),
+      !$("paneFilter").hidden ? loadFilters() : Promise.resolve(),
+    ]);
+    const wait = Math.max(0, 400 - (Date.now() - t0));
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    if (!polling) {
+      const langMap = { ZHS: "简体中文", ZH: "繁体中文", EN: "英文原版" };
+      const stLabel = info.valid ? (langMap[info.state] || "无法识别") : "未找到游戏目录";
+      const verLabel = g && g.local ? g.local : (g && g.err ? g.err : "");
+      const updLabel = g && g.newer ? `有可用更新 → ${g.server || g.serverVer || "新版本"}` : (g && g.local && !g.err ? "已是最新" : "");
+      const summary = [stLabel, verLabel, updLabel].filter(Boolean).join(" · ");
+      setLog([`✅ 检测完成：${summary}`]);
+    }
+  } catch (e) {
+    if (!polling) setLog(["❌ 重新检测失败：" + e.message]);
+  } finally {
+    btn.classList.remove("spinning");
+    btn.disabled = false;
+  }
+};
 $("open").onclick = () => mygo.call("Svc.OpenFolder");
 $("openBackup").onclick = () => mygo.call("Svc.OpenBackup").catch((e) => setLog(["⚠️ " + e.message]));
 $("choose").onclick = async () => {
@@ -1324,19 +1456,56 @@ $("choose").onclick = async () => {
   catch (e) { setLog(["❌ " + e.message]); }
 };
 
+let launching = false;
+function setLaunchBusy(on, label) {
+  launching = !!on;
+  const btn = $("launch"), txt = $("launchText");
+  btn.disabled = launching || info.busy || !info.valid || info.running;
+  if (launching) {
+    txt.innerHTML = "";
+    const sp = document.createElement("span");
+    sp.className = "spin";
+    sp.setAttribute("aria-hidden", "true");
+    btn.classList.add("loading");
+    txt.append(sp, " " + (label || "正在启动…"));
+    txt.style.display = "inline-flex";
+    txt.style.alignItems = "center";
+    txt.style.gap = "7px";
+  } else {
+    btn.classList.remove("loading");
+    txt.style.display = "";
+    txt.style.alignItems = "";
+    txt.style.gap = "";
+    txt.textContent = info.state === "ZHS" ? "进入游戏（简体中文）" : info.state === "ZH" ? "进入游戏（繁体中文）" : "进入游戏（英文原版）";
+  }
+}
+
 async function doLaunch() {
+  setLaunchBusy(true, "正在启动游戏…");
+  let launched = false;
   try {
     setLog([await mygo.call("Svc.Launch")]);
-    setTimeout(() => refresh(false), 3000);
+    launched = true;
+    setTimeout(() => { setLaunchBusy(false); refresh(false); }, 2500);
   } catch (e) {
     setLog(["❌ " + e.message]);
+  } finally {
+    if (!launched) setLaunchBusy(false);
   }
 }
 
 $("launch").onclick = async () => {
+  if (launching) return;
   if (info.state === "ZH" || info.state === "ZHS") {
-    const g = await checkGame(true);
-    if (g && g.newer) { showGupd(g, true); return; }
+    setLaunchBusy(true, "正在检查版本…");
+    if (!polling) setLog(["正在检查游戏版本……"]);
+    let g = null;
+    try { g = await checkGame(true); } catch {}
+    if (g && g.newer) {
+      setLaunchBusy(false);
+      showGupd(g, true);
+      return;
+    }
   }
   doLaunch();
 };
@@ -1512,7 +1681,17 @@ async function checkUpdate(manual) {
   }
   showUpd(u);
 }
-$("bUpd").onclick = () => checkUpdate(true);
+$("bUpd").onclick = async () => {
+  const btn = $("bUpd");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  if (!polling) setLog(["正在检查助手更新……"]);
+  try {
+    await checkUpdate(true);
+  } finally {
+    btn.disabled = false;
+  }
+};
 $("updGo").onclick = async () => {
   if (!upd) return;
   if (!upd.canSelfUpdate) {
@@ -1709,6 +1888,24 @@ async function loadFilters() {
       const meta = document.createElement("span");
       meta.className = "filter-meta";
       meta.textContent = `${Math.max(1, Math.round(it.size / 1024))} KB` + (it.modTime ? ` · ${it.modTime}` : "");
+      const nodes = [nm, meta];
+      if (!/\[(?:简中|繁中)\]\.filter$/i.test(it.name)) {
+        const conv = document.createElement("button");
+        conv.type = "button";
+        conv.className = "btn xs";
+        conv.textContent = "转中文";
+        conv.onclick = async () => {
+          conv.disabled = true;
+          conv.textContent = "转换中…";
+          setLog([`正在根据当前游戏语言表适配过滤器：${it.name}……`]);
+          try {
+            setLog([await mygo.call("Svc.TranslateFilter", it.name)]);
+            await loadFilters();
+          } catch (e) { setLog(["❌ " + e.message]); }
+          finally { conv.disabled = false; conv.textContent = "转中文"; }
+        };
+        nodes.push(conv);
+      }
       const del = document.createElement("button");
       del.type = "button";
       del.className = "btn xs";
@@ -1721,7 +1918,8 @@ async function loadFilters() {
           loadFilters();
         } catch (e) { setLog(["❌ " + e.message]); }
       };
-      row.append(nm, meta, del);
+      nodes.push(del);
+      row.append(...nodes);
       listEl.appendChild(row);
     }
   } catch (e) {
@@ -1731,7 +1929,7 @@ async function loadFilters() {
 $("nsDownload").onclick = async () => {
   const tier = $("nsTier").value;
   $("nsDownload").disabled = true;
-  setLog([`正在下载 NeverSink PoE 2 过滤器（${tier}）……`]);
+  setLog([`正在下载并适配 NeverSink PoE 2 过滤器（${tier}）……`]);
   try {
     setLog([await mygo.call("Svc.DownloadNeverSink", tier)]);
     await loadFilters();

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -528,6 +529,76 @@ func filtersDir(g string) string {
 	return filepath.Join(g, "Preferences/ItemFilters")
 }
 
+type filterTranslateStats struct {
+	Lang         string   `json:"lang"`
+	ChangedLines int      `json:"changed_lines"`
+	Unresolved   []string `json:"unresolved"`
+}
+
+func localizeFilterFilename(name, lang string) string {
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	stem = strings.TrimSuffix(stem, " [简中]")
+	stem = strings.TrimSuffix(stem, " [繁中]")
+	switch lang {
+	case "sc":
+		return stem + " [简中]" + ext
+	case "tw":
+		return stem + " [繁中]" + ext
+	default:
+		return name
+	}
+}
+
+func translateFilterFile(g, src, dst string) (filterTranslateStats, error) {
+	var st filterTranslateStats
+	root := toolsRoot()
+	if root == "" {
+		return st, errors.New("找不到内置 tools/translate_filter.py")
+	}
+	script := filepath.Join(root, "tools/translate_filter.py")
+	if !fileExists(script) {
+		return st, errors.New("缺少脚本 tools/translate_filter.py")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, python(), "-I", script, g, src, dst)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return st, fmt.Errorf("过滤器语言适配失败：%s", msg)
+	}
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) == 0 || lines[len(lines)-1] == "" {
+		return st, errors.New("过滤器语言适配未返回结果")
+	}
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &st); err != nil {
+		return st, fmt.Errorf("解析适配结果失败：%v", err)
+	}
+	return st, nil
+}
+
+func formatFilterTranslateMsg(prefix, name string, st filterTranslateStats) string {
+	msg := prefix + name
+	if st.Lang == "sc" || st.Lang == "tw" {
+		langName := "简中"
+		if st.Lang == "tw" {
+			langName = "繁中"
+		}
+		msg += fmt.Sprintf("（已自动适配%s，转换 %d 行", langName, st.ChangedLines)
+		if len(st.Unresolved) > 0 {
+			msg += fmt.Sprintf("，%d 项未匹配", len(st.Unresolved))
+		}
+		msg += "）"
+	}
+	return msg + "。进游戏 Esc → 选项 → 界面 → 物品过滤器 选择。"
+}
+
 func (s *Svc) ListFilters() ([]FilterItem, error) {
 	s.mu.Lock()
 	g := s.path
@@ -603,11 +674,54 @@ func (s *Svc) ImportFilter(ctx context.Context) (string, error) {
 	if err != nil || st.Size() == 0 || st.Size() > 5<<20 {
 		return "", errors.New("过滤器文件为空或超过 5 MB")
 	}
-	dst := filepath.Join(filtersDir(g), name)
-	if err := copyFileAtomic(src, dst); err != nil {
+	dir := filtersDir(g)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	return "✅ 已导入过滤器：" + name + "（进游戏 Esc → 选项 → 界面 → 物品过滤器 选择）", nil
+	tmpOut := filepath.Join(dir, name+".poe2zh.tmp")
+	defer os.Remove(tmpOut)
+	tr, err := translateFilterFile(g, src, tmpOut)
+	if err != nil {
+		return "", err
+	}
+	finalName := localizeFilterFilename(name, tr.Lang)
+	dst := filepath.Join(dir, finalName)
+	if err := os.Rename(tmpOut, dst); err != nil {
+		return "", err
+	}
+	return formatFilterTranslateMsg("✅ 已导入过滤器：", finalName, tr), nil
+}
+
+func (s *Svc) TranslateFilter(name string) (string, error) {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return "", errors.New("还没有找到游戏目录")
+	}
+	if name == "" || filepath.Base(name) != name || !strings.HasSuffix(strings.ToLower(name), ".filter") {
+		return "", errors.New("无效的过滤器文件名")
+	}
+	dir := filtersDir(g)
+	src := filepath.Join(dir, name)
+	if !fileExists(src) {
+		return "", errors.New("找不到过滤器文件：" + name)
+	}
+	tmpOut := filepath.Join(dir, name+".poe2zh.tmp")
+	defer os.Remove(tmpOut)
+	tr, err := translateFilterFile(g, src, tmpOut)
+	if err != nil {
+		return "", err
+	}
+	if tr.Lang == "en" {
+		return "当前游戏为英文原版，无需转中文。", nil
+	}
+	finalName := localizeFilterFilename(name, tr.Lang)
+	dst := filepath.Join(dir, finalName)
+	if err := os.Rename(tmpOut, dst); err != nil {
+		return "", err
+	}
+	return formatFilterTranslateMsg("✅ 已生成适配过滤器：", finalName, tr), nil
 }
 
 func (s *Svc) DownloadNeverSink(tier string) (string, error) {
@@ -647,19 +761,27 @@ func (s *Svc) DownloadNeverSink(tier string) (string, error) {
 	if !strings.Contains(txt, "Show") && !strings.Contains(txt, "Hide") {
 		return "", errors.New("下载内容不是有效的 PoE 2 过滤器")
 	}
-	dst := filepath.Join(filtersDir(g), filename)
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	dir := filtersDir(g)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	tmp := dst + ".poe2zh.tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	rawTmp := filepath.Join(dir, filename+".raw.poe2zh.tmp")
+	outTmp := filepath.Join(dir, filename+".poe2zh.tmp")
+	defer os.Remove(rawTmp)
+	defer os.Remove(outTmp)
+	if err := os.WriteFile(rawTmp, data, 0o644); err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp, dst); err != nil {
-		os.Remove(tmp)
+	tr, err := translateFilterFile(g, rawTmp, outTmp)
+	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("✅ 已下载并安装：%s（%.0f KB）。进游戏 Esc → 选项 → 界面 → 物品过滤器 选择。", filename, float64(len(data))/1024), nil
+	finalName := localizeFilterFilename(filename, tr.Lang)
+	dst := filepath.Join(dir, finalName)
+	if err := os.Rename(outTmp, dst); err != nil {
+		return "", err
+	}
+	return formatFilterTranslateMsg(fmt.Sprintf("✅ 已下载并安装（%.0f KB）：", float64(len(data))/1024), finalName, tr), nil
 }
 
 func (s *Svc) DeleteFilter(name string) error {
