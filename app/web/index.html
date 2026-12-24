@@ -26,6 +26,17 @@
     --red-soft: #fef2f2;
     --red-line: #fecaca;
     --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -10px rgba(15, 23, 42, .08);
+    --term-bg: #eef2f7;
+    --term-head: #e4ebf3;
+    --term-border: #d7e0ec;
+    --term-ink: #334155;
+    --term-ink-2: #64748b;
+    --term-accent: #2563eb;
+    --term-ok: #0369a1;
+    --term-bad: #b91c1c;
+    --term-warn: #92400e;
+    --term-btn: rgba(255, 255, 255, .72);
+    --term-btn-hover: #ffffff;
     --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
     --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
@@ -50,6 +61,17 @@
       --red-soft: rgba(248, 113, 113, .14);
       --red-line: rgba(248, 113, 113, .32);
       --shadow: 0 2px 14px rgba(0, 0, 0, .28);
+      --term-bg: #1e293b;
+      --term-head: #243247;
+      --term-border: #334663;
+      --term-ink: #e2e8f0;
+      --term-ink-2: #94a3b8;
+      --term-accent: #60a5fa;
+      --term-ok: #7dd3fc;
+      --term-bad: #fca5a5;
+      --term-warn: #fcd34d;
+      --term-btn: rgba(255, 255, 255, .06);
+      --term-btn-hover: rgba(255, 255, 255, .14);
     }
   }
 
@@ -92,7 +114,7 @@
     height: 100%;
     min-height: 0;
     margin: 0 auto;
-    padding: 12px 16px 12px;
+    padding: 12px 16px 16px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -424,12 +446,13 @@
 
   .sub-row { display: flex; justify-content: center; }
 
-  /* ── 终端命令行输出面板（蓝白克制风格 + 高可读性）── */
+  /* ── 终端命令行输出面板（浅灰蓝底，与整体浅色 UI 协调）── */
   .log-card {
-    background: #0f172a;
-    border: 1px solid #1e293b;
-    border-radius: 12px;
-    box-shadow: 0 4px 18px -6px rgba(15, 23, 42, .22);
+    background: var(--term-bg);
+    border: 1px solid var(--term-border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    margin: 0 2px 2px;
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -437,8 +460,8 @@
     overflow: hidden;
   }
   .log-head {
-    background: #162033;
-    border-bottom: 1px solid #243247;
+    background: var(--term-head);
+    border-bottom: 1px solid var(--term-border);
     padding: 8px 12px;
     display: flex;
     align-items: center;
@@ -453,14 +476,14 @@
   }
   .term-mark {
     font: 700 12px/1 var(--mono);
-    color: #60a5fa;
+    color: var(--term-accent);
     flex: none;
     -webkit-user-select: none;
     user-select: none;
   }
   .log-title {
     font: 600 12px/1 var(--mono);
-    color: #e2e8f0;
+    color: var(--term-ink);
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -473,9 +496,9 @@
     flex: none;
   }
   .term-copy {
-    border: 1px solid #334155;
-    background: rgba(255, 255, 255, .06);
-    color: #cbd5e1;
+    border: 1px solid var(--term-border);
+    background: var(--term-btn);
+    color: var(--term-ink);
     border-radius: 6px;
     height: 24px;
     padding: 0 10px;
@@ -483,16 +506,16 @@
     cursor: pointer;
     transition: background .15s, color .15s, border-color .15s, opacity .15s;
   }
-  .term-copy:hover:not(:disabled) { background: rgba(255, 255, 255, .14); color: #ffffff; border-color: #475569; }
+  .term-copy:hover:not(:disabled) { background: var(--term-btn-hover); color: var(--term-ink); border-color: var(--border-strong); }
   .term-copy:disabled { opacity: .4; cursor: not-allowed; }
   .term-cancel {
-    color: #e2e8f0;
+    color: var(--term-bad);
   }
   .spin {
     display: inline-block;
     width: 11px;
     height: 11px;
-    border: 2px solid #60a5fa;
+    border: 2px solid var(--term-accent);
     border-right-color: transparent;
     border-radius: 50%;
     animation: r .8s linear infinite;
@@ -501,7 +524,7 @@
 
   .bar {
     height: 2px;
-    background: #1e293b;
+    background: var(--term-border);
     overflow: hidden;
     display: none;
   }
@@ -509,59 +532,59 @@
   .bar div {
     height: 100%;
     width: 40%;
-    background: #3b82f6;
+    background: var(--term-accent);
     animation: slide 1.15s ease-in-out infinite;
   }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
   #log {
     font: 12.5px/1.68 var(--mono);
-    background: #0f172a;
+    background: var(--term-bg);
     padding: 12px 14px;
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     white-space: pre-wrap;
     word-break: break-word;
-    color: #e2e8f0;
+    color: var(--term-ink);
     -webkit-user-select: text;
     user-select: text;
     cursor: text;
-    scrollbar-color: #334155 #0f172a;
+    scrollbar-color: var(--border-strong) var(--term-bg);
     scrollbar-width: thin;
   }
   #log::-webkit-scrollbar { width: 7px; }
-  #log::-webkit-scrollbar-track { background: #0f172a; }
-  #log::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
-  #log::-webkit-scrollbar-thumb:hover { background: #475569; }
+  #log::-webkit-scrollbar-track { background: var(--term-bg); }
+  #log::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+  #log::-webkit-scrollbar-thumb:hover { background: var(--term-ink-2); }
   #log .line {
     padding-left: 16px;
     text-indent: -16px;
   }
   #log .line::before {
     content: "› ";
-    color: #60a5fa;
+    color: var(--term-accent);
     font-weight: 700;
     -webkit-user-select: none;
     user-select: none;
   }
-  #log .line.ok { color: #7dd3fc; font-weight: 600; }
-  #log .line.ok::before { color: #7dd3fc; }
-  #log .line.bad { color: #fca5a5; font-weight: 600; }
-  #log .line.bad::before { color: #fca5a5; }
-  #log .line.warn { color: #cbd5e1; font-weight: 500; }
-  #log .line.warn::before { color: #94a3b8; }
-  #log .line.dim { color: #94a3b8; }
+  #log .line.ok { color: var(--term-ok); font-weight: 600; }
+  #log .line.ok::before { color: var(--term-ok); }
+  #log .line.bad { color: var(--term-bad); font-weight: 600; }
+  #log .line.bad::before { color: var(--term-bad); }
+  #log .line.warn { color: var(--term-warn); font-weight: 500; }
+  #log .line.warn::before { color: var(--term-warn); }
+  #log .line.dim { color: var(--term-ink-2); }
   #log .line.dim::before { content: "  "; }
-  #log .line.idle { color: #94a3b8; }
-  #log .line.idle::before { content: "$ "; color: #60a5fa; }
+  #log .line.idle { color: var(--term-ink-2); }
+  #log .line.idle::before { content: "$ "; color: var(--term-accent); }
   #log .cursor {
     display: inline-block;
     width: 7px;
     height: 13px;
     margin-left: 4px;
     vertical-align: -2px;
-    background: #60a5fa;
+    background: var(--term-accent);
     animation: blink 1.1s steps(1) infinite;
   }
   @keyframes blink { 50% { opacity: 0; } }
