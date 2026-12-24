@@ -37,6 +37,13 @@ type appConfig struct {
 	LastBuild       string `json:"LastBuild,omitempty"`
 	LastIndexSig    string `json:"LastIndexSig,omitempty"`
 	LastLocalizedAt string `json:"LastLocalizedAt,omitempty"`
+	// v1.0.37 NeverSink 过滤器 Release tag 更新检测
+	NSFilterTag     string `json:"NSFilterTag,omitempty"`     // 本地已下载版本 tag
+	NSFilterDate    string `json:"NSFilterDate,omitempty"`    // 本地版本发布日期 YYYY-MM-DD
+	NSFilterTier    string `json:"NSFilterTier,omitempty"`    // 本地下载档位
+	NSRemoteTag     string `json:"NSRemoteTag,omitempty"`     // 远程最新 tag（缓存）
+	NSRemoteDate    string `json:"NSRemoteDate,omitempty"`    // 远程最新发布日期
+	NSRemoteChecked string `json:"NSRemoteChecked,omitempty"` // 上次查远程时间 RFC3339（限流缓存）
 }
 
 func defaultPatchOpts() PatchOpts {
@@ -784,6 +791,96 @@ func (s *Svc) TranslateFilter(name string) (string, error) {
 	return formatFilterTranslateMsg("✅ 已生成适配过滤器：", finalName, tr), nil
 }
 
+// ── NeverSink Release tag 更新检测（v1.0.37）──
+// 远程查 GitHub API releases/latest，未认证限流 60 次/小时/IP，
+// 故结果缓存 6 小时存 config；失败静默回退缓存，绝不挡路。
+
+const nsLatestReleaseURL = "https://api.github.com/repos/NeverSinkDev/NeverSink-Filter-for-PoE2/releases/latest"
+const nsRemoteCacheTTL = 6 * time.Hour
+
+type NeverSinkVersionInfo struct {
+	LocalTag  string `json:"localTag"`
+	LocalDate string `json:"localDate"`
+	LocalTier string `json:"localTier"`
+	RemoteTag string `json:"remoteTag"`
+	RemoteDate string `json:"remoteDate"`
+	HasUpdate bool   `json:"hasUpdate"`
+}
+
+func parseNSRelease(body []byte) (tag, date string, err error) {
+	var rel struct {
+		TagName     string `json:"tag_name"`
+		PublishedAt string `json:"published_at"`
+	}
+	if err := json.Unmarshal(body, &rel); err != nil {
+		return "", "", err
+	}
+	tag = strings.TrimSpace(rel.TagName)
+	if tag == "" {
+		return "", "", errors.New("release 无 tag_name")
+	}
+	if t, e := time.Parse(time.RFC3339, rel.PublishedAt); e == nil {
+		date = t.Format("2006-01-02")
+	}
+	return tag, date, nil
+}
+
+func fetchNSLatestRelease() (tag, date string, err error) {
+	req, err := http.NewRequest("GET", nsLatestReleaseURL, nil)
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("User-Agent", "poe2zh-helper/"+version)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return "", "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", "", err
+	}
+	return parseNSRelease(body)
+}
+
+// refreshNSRemote 按缓存策略更新远程 tag；force 时绕过缓存（下载成功后用）。
+// 失败静默：保留旧缓存。返回更新后的 cfg（已落盘则为落盘版）。
+func refreshNSRemote(cfg appConfig, force bool) appConfig {
+	if !force && cfg.NSRemoteTag != "" {
+		if t, err := time.Parse(time.RFC3339, cfg.NSRemoteChecked); err == nil && time.Since(t) < nsRemoteCacheTTL {
+			return cfg
+		}
+	}
+	tag, date, err := fetchNSLatestRelease()
+	if err != nil {
+		return cfg
+	}
+	cfg.NSRemoteTag, cfg.NSRemoteDate = tag, date
+	cfg.NSRemoteChecked = time.Now().Format(time.RFC3339)
+	_ = saveAppConfig(cfg)
+	return cfg
+}
+
+func nsVersionInfo(cfg appConfig) NeverSinkVersionInfo {
+	return NeverSinkVersionInfo{
+		LocalTag:   cfg.NSFilterTag,
+		LocalDate:  cfg.NSFilterDate,
+		LocalTier:  cfg.NSFilterTier,
+		RemoteTag:  cfg.NSRemoteTag,
+		RemoteDate: cfg.NSRemoteDate,
+		HasUpdate:  cfg.NSFilterTag != "" && cfg.NSRemoteTag != "" && cfg.NSFilterTag != cfg.NSRemoteTag,
+	}
+}
+
+// NeverSinkVersion 供过滤器页显示；查远程失败静默，不返回 error 挡路。
+func (s *Svc) NeverSinkVersion() NeverSinkVersionInfo {
+	return nsVersionInfo(refreshNSRemote(loadAppConfig(), false))
+}
+
 func (s *Svc) DownloadNeverSink(tier string) (string, error) {
 	s.mu.Lock()
 	g := s.path
@@ -841,7 +938,15 @@ func (s *Svc) DownloadNeverSink(tier string) (string, error) {
 	if err := os.Rename(outTmp, dst); err != nil {
 		return "", err
 	}
-	return formatFilterTranslateMsg(fmt.Sprintf("✅ 已下载并安装（%.0f KB）：", float64(len(data))/1024), finalName, tr), nil
+	// 记录本地版本 = 官方最新 Release tag（查不到也不影响下载成功）
+	cfg := refreshNSRemote(loadAppConfig(), true)
+	verNote := ""
+	if cfg.NSRemoteTag != "" {
+		cfg.NSFilterTag, cfg.NSFilterDate, cfg.NSFilterTier = cfg.NSRemoteTag, cfg.NSRemoteDate, tier
+		_ = saveAppConfig(cfg)
+		verNote = "（NeverSink " + cfg.NSFilterTag + "）"
+	}
+	return formatFilterTranslateMsg(fmt.Sprintf("✅ 已下载并安装%s（%.0f KB）：", verNote, float64(len(data))/1024), finalName, tr), nil
 }
 
 func (s *Svc) DeleteFilter(name string) error {

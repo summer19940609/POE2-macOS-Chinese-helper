@@ -911,6 +911,15 @@
     margin-top: 8px;
     flex-wrap: wrap;
   }
+  .ns-version {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+  .ns-version.has-update {
+    color: #b45309;
+    font-weight: 600;
+  }
   .filter-list {
     max-height: 210px;
     overflow-y: auto;
@@ -1348,6 +1357,7 @@
           </div>
           <button type="button" class="btn primary sm" id="nsDownload">下载安装</button>
         </div>
+        <div class="ns-version" id="nsVersion">NeverSink 版本检测中…</div>
         <div class="filter-actions">
           <button type="button" class="btn sm" id="flImport">导入本地 .filter</button>
           <button type="button" class="btn sm" id="flOpen">打开目录</button>
@@ -2186,8 +2196,32 @@ for (const [id, key] of [
 $("openPrefs").onclick = () => mygo.call("Svc.OpenPrefsDir").catch((e) => setLog(["❌ " + e.message]));
 
 // ── 官方物品过滤器 ──
+async function loadNSVersion() {
+  if (DEMO) return;
+  const el = $("nsVersion");
+  try {
+    const v = await mygo.call("Svc.NeverSinkVersion");
+    const fmt = (tag, date) => tag ? tag + (date ? `（${date}）` : "") : "";
+    if (!v.localTag && !v.remoteTag) {
+      el.textContent = "NeverSink 版本：未记录，点「下载安装」更新到最新";
+      el.classList.remove("has-update");
+    } else if (!v.localTag) {
+      el.textContent = `NeverSink 未记录本地版本，远程最新 ${fmt(v.remoteTag, v.remoteDate)}，点「下载安装」更新到最新`;
+      el.classList.add("has-update");
+    } else if (v.hasUpdate) {
+      el.textContent = `⚠ NeverSink 有更新：本地 ${fmt(v.localTag, v.localDate)} → 远程最新 ${fmt(v.remoteTag, v.remoteDate)}，点「下载安装」更新`;
+      el.classList.add("has-update");
+    } else {
+      el.textContent = `NeverSink 本地 ${fmt(v.localTag, v.localDate)}${v.localTier ? " · " + v.localTier : ""}，已是最新${v.remoteTag ? "（远程 " + fmt(v.remoteTag, v.remoteDate) + "）" : ""}`;
+      el.classList.remove("has-update");
+    }
+  } catch {
+    el.textContent = "";
+  }
+}
 async function loadFilters() {
   if (DEMO) return;
+  loadNSVersion();
   const listEl = $("flList"), cntEl = $("flCount");
   try {
     const items = (await mygo.call("Svc.ListFilters")) || [];

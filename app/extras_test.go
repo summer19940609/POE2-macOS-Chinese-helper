@@ -180,3 +180,22 @@ func TestOpenQuickLinkRejectsUnknown(t *testing.T) {
 		t.Fatalf("expected error for unknown quick link id")
 	}
 }
+
+func TestParseNSReleaseAndUpdate(t *testing.T) {
+	tag, date, err := parseNSRelease([]byte(`{"tag_name":"v1.0.3","published_at":"2026-12-23T10:00:00Z"}`))
+	if err != nil || tag != "v1.0.3" || date != "2026-12-23" {
+		t.Fatalf("parse = %q %q %v", tag, date, err)
+	}
+	if _, _, err := parseNSRelease([]byte(`{}`)); err == nil {
+		t.Fatalf("expected error for missing tag")
+	}
+	if !nsVersionInfo(appConfig{NSFilterTag: "v1.0.2", NSRemoteTag: "v1.0.3"}).HasUpdate {
+		t.Fatalf("expected hasUpdate")
+	}
+	if nsVersionInfo(appConfig{NSFilterTag: "v1.0.3", NSRemoteTag: "v1.0.3"}).HasUpdate {
+		t.Fatalf("unexpected hasUpdate when equal")
+	}
+	if nsVersionInfo(appConfig{NSRemoteTag: "v1.0.3"}).HasUpdate {
+		t.Fatalf("unexpected hasUpdate without local record")
+	}
+}
