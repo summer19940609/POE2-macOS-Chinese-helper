@@ -30,8 +30,16 @@ type PatchOpts struct {
 }
 
 type appConfig struct {
-	Path string    `json:"Path"`
-	Opts PatchOpts `json:"Opts"`
+	Path       string    `json:"Path"`
+	Opts       PatchOpts `json:"Opts"`
+	ZoneNotify *bool     `json:"ZoneNotify,omitempty"`
+}
+
+func zoneNotifyEnabled(cfg appConfig) bool {
+	if cfg.ZoneNotify == nil {
+		return true
+	}
+	return *cfg.ZoneNotify
 }
 
 func defaultPatchOpts() PatchOpts {

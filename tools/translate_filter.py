@@ -17,9 +17,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poeget
 
-BASE_TABLE = "data/balance/baseitemtypes.datc64"
-CLASS_TABLE = "data/balance/itemclasses.datc64"
-MOD_TABLE = "data/balance/mods.datc64"
+BASE_TABLE = "data/balance/baseitemtypes.datcl64"
+CLASS_TABLE = "data/balance/itemclasses.datcl64"
+MOD_TABLE = "data/balance/mods.datcl64"
 
 BASE_NAME_OFF = 32
 BASE_CLASS_FK_OFF = 8
@@ -50,7 +50,16 @@ def split_dat(buf):
     return rows, width, fixed, buf[pos:]
 
 
-def read_str(var, off):
+def read_str(var, off, utf32=True):
+    if utf32:
+        if off < 8 or off >= len(var) - 4:
+            return None
+        end = var.find(b"\x00\x00\x00\x00", off)
+        while end != -1 and (end - off) % 4 != 0:
+            end = var.find(b"\x00\x00\x00\x00", end + 1)
+        if end == -1:
+            return None
+        return var[off:end].decode("utf-32le", errors="replace")
     if off < 8 or off >= len(var) - 2:
         return None
     end = var.find(b"\x00\x00", off)
@@ -59,6 +68,18 @@ def read_str(var, off):
     if end == -1:
         return None
     return var[off:end].decode("utf-16le", errors="replace")
+
+
+def get_table(store, path):
+    raw = store.get(path)
+    if raw is not None:
+        return raw, path.lower().endswith(".datcl64")
+    alt = path[:-1] + "64" if path.lower().endswith(".datcl64") else path
+    if alt != path:
+        raw = store.get(alt)
+        if raw is not None:
+            return raw, False
+    return None, path.lower().endswith(".datcl64")
 
 
 def has_cjk(s):
@@ -137,7 +158,7 @@ def open_en_store(game_dir):
 
 def load_tables(game_dir):
     st_live = poeget.Store(game_dir)
-    live_base_raw = st_live.get(BASE_TABLE)
+    live_base_raw, live_base_u32 = get_table(st_live, BASE_TABLE)
     if live_base_raw is None:
         raise RuntimeError(f"missing {BASE_TABLE} in live game")
     br, bw, bf, bv = split_dat(live_base_raw)
@@ -145,7 +166,7 @@ def load_tables(game_dir):
     # Check if active table is already English
     gold_is_en = False
     for r in range(br):
-        s = read_str(bv, struct.unpack_from("<Q", bf, r * bw + BASE_NAME_OFF)[0])
+        s = read_str(bv, struct.unpack_from("<Q", bf, r * bw + BASE_NAME_OFF)[0], live_base_u32)
         if s == "Gold":
             gold_is_en = True
             break
@@ -153,11 +174,11 @@ def load_tables(game_dir):
         return {"lang": "en"}
 
     st_en = open_en_store(game_dir)
-    en_base_raw = st_en.get(BASE_TABLE)
-    en_cls_raw = st_en.get(CLASS_TABLE)
-    live_cls_raw = st_live.get(CLASS_TABLE)
-    en_mod_raw = st_en.get(MOD_TABLE)
-    live_mod_raw = st_live.get(MOD_TABLE)
+    en_base_raw, en_base_u32 = get_table(st_en, BASE_TABLE)
+    en_cls_raw, en_cls_u32 = get_table(st_en, CLASS_TABLE)
+    live_cls_raw, live_cls_u32 = get_table(st_live, CLASS_TABLE)
+    en_mod_raw, en_mod_u32 = get_table(st_en, MOD_TABLE)
+    live_mod_raw, live_mod_u32 = get_table(st_live, MOD_TABLE)
     for name, raw in [
         ("EN baseitemtypes", en_base_raw),
         ("EN itemclasses", en_cls_raw),
@@ -186,8 +207,8 @@ def load_tables(game_dir):
     cls_rows = []
     found_quest = False
     for r in range(ecr):
-        es = read_str(ecv, struct.unpack_from("<Q", ecf, r * ecw + CLASS_NAME_OFF)[0])
-        ls = read_str(lcv, struct.unpack_from("<Q", lcf, r * lcw + CLASS_NAME_OFF)[0])
+        es = read_str(ecv, struct.unpack_from("<Q", ecf, r * ecw + CLASS_NAME_OFF)[0], en_cls_u32)
+        ls = read_str(lcv, struct.unpack_from("<Q", lcf, r * lcw + CLASS_NAME_OFF)[0], live_cls_u32)
         if es == "Quest Items":
             found_quest = True
         if es and ls:
@@ -201,8 +222,8 @@ def load_tables(game_dir):
     found_gold = False
     gold_live = ""
     for r in range(ebr):
-        es = read_str(ebv, struct.unpack_from("<Q", ebf, r * ebw + BASE_NAME_OFF)[0])
-        ls = read_str(lv := bv, struct.unpack_from("<Q", bf, r * bw + BASE_NAME_OFF)[0])
+        es = read_str(ebv, struct.unpack_from("<Q", ebf, r * ebw + BASE_NAME_OFF)[0], en_base_u32)
+        ls = read_str(bv, struct.unpack_from("<Q", bf, r * bw + BASE_NAME_OFF)[0], live_base_u32)
         fk = struct.unpack_from("<Q", ebf, r * ebw + BASE_CLASS_FK_OFF)[0]
         if es == "Gold":
             found_gold = True
@@ -216,8 +237,8 @@ def load_tables(game_dir):
     mod_exact = {}
     found_merc = False
     for r in range(emr):
-        es = read_str(emv, struct.unpack_from("<Q", emf, r * emw + MOD_NAME_OFF)[0])
-        ls = read_str(lmv, struct.unpack_from("<Q", lmf, r * lmw + MOD_NAME_OFF)[0])
+        es = read_str(emv, struct.unpack_from("<Q", emf, r * emw + MOD_NAME_OFF)[0], en_mod_u32)
+        ls = read_str(lmv, struct.unpack_from("<Q", lmf, r * lmw + MOD_NAME_OFF)[0], live_mod_u32)
         if es == "Merciless":
             found_merc = True
         if es and ls:

@@ -913,6 +913,199 @@
     border: 1px dashed var(--border);
     border-radius: 8px;
   }
+  /* ── 剧情助手（蓝白紧凑样式，数据参考 domistae/poe2-leveling · MIT）── */
+  .camp-loc {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    margin-bottom: 8px;
+  }
+  .camp-loc-main {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .camp-loc-main span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .camp-loc-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: none;
+  }
+  .camp-loc-dot.off { background: var(--ink-3); }
+  .camp-loc-acts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .camp-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .camp-opts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .chip-toggle {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-2);
+    border-radius: 7px;
+    height: 26px;
+    padding: 0 9px;
+    font: 500 11.5px/1 var(--sans);
+    cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  .chip-toggle:hover { background: var(--surface-sub); color: var(--ink); border-color: var(--border-strong); }
+  .chip-toggle.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); font-weight: 600; }
+  .camp-list {
+    max-height: 312px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-right: 2px;
+  }
+  .camp-zone {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-sub);
+    padding: 8px 10px;
+  }
+  .camp-zone.cur {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .camp-zhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+  .camp-ztitle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .camp-zmeta {
+    font: 500 10.5px/1 var(--mono);
+    color: var(--ink-3);
+    white-space: nowrap;
+    flex: none;
+  }
+  .camp-zpill {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-3);
+    white-space: nowrap;
+    flex: none;
+  }
+  .camp-zpill.cur {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .camp-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .camp-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 4px 6px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: border-color .12s, background .12s, opacity .12s;
+  }
+  .camp-step:hover { border-color: var(--border-strong); }
+  .camp-step.done { opacity: .55; }
+  .camp-chk {
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+    border-radius: 4px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--surface);
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 10px/1 var(--sans);
+    color: #ffffff;
+    transition: background .12s, border-color .12s;
+  }
+  .camp-step.done .camp-chk {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .camp-stxt {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ink);
+  }
+  .camp-step.done .camp-stxt { text-decoration: line-through; color: var(--ink-3); }
+  .camp-tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-left: 5px;
+    vertical-align: middle;
+  }
+  .rtag {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.25;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-sub);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .rtag.perm, .rtag.asc {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
+  }
   @media (max-width: 780px) {
     #app { overflow-y: auto; }
     .dash { grid-template-columns: 1fr; }
@@ -930,6 +1123,7 @@
       <nav class="tabs" role="tablist" aria-label="功能分页">
         <button type="button" id="tabMain" class="on" role="tab" aria-selected="true">控制台</button>
         <button type="button" id="tabFilter" role="tab" aria-selected="false">过滤器</button>
+        <button type="button" id="tabCampaign" role="tab" aria-selected="false">剧情</button>
       </nav>
       <div class="toolbar">
         <button type="button" class="icon-btn" id="refresh" title="重新检测" aria-label="重新检测">
@@ -1120,6 +1314,40 @@
         </div>
         <div class="filter-list" id="flList">
           <div class="filter-empty">尚未安装过滤器</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="pane" id="paneCampaign" hidden>
+    <section class="card">
+      <div class="panel-sec">
+        <div class="sec-head">
+          <span class="sec-title">剧情助手（PoE 2 v1.0 · 第 1–6 幕）</span>
+          <span class="sec-note" id="campMeta">参考 domistae/poe2-leveling (MIT) · 只读监听 Client.txt</span>
+        </div>
+        <div class="camp-loc">
+          <div class="camp-loc-main">
+            <span class="camp-loc-dot off" id="campDot"></span>
+            <span id="campLocText">正在读取当前所在区域……</span>
+          </div>
+          <div class="camp-loc-acts">
+            <span class="camp-zmeta" id="campProg">0 / 0</span>
+            <button type="button" class="btn xs" id="campLocate">定位当前</button>
+          </div>
+        </div>
+        <div class="camp-bar">
+          <div class="seg" id="campActs" role="tablist" aria-label="章节切换"></div>
+          <div class="camp-opts">
+            <button type="button" class="chip-toggle" id="campPermBtn">仅永久奖励</button>
+            <button type="button" class="chip-toggle on" id="campFollowBtn">跟随区域</button>
+            <button type="button" class="chip-toggle on" id="campNotifyBtn" title="进入含永久奖励/升华/重要解锁的新地图时发送 macOS 静音通知">进图通知</button>
+            <button type="button" class="btn xs" id="campNotifyTest" title="发送一条测试系统通知">测试</button>
+            <button type="button" class="btn xs" id="campReset">重置本幕</button>
+          </div>
+        </div>
+        <div class="camp-list" id="campList">
+          <div class="filter-empty">正在加载剧情数据……</div>
         </div>
       </div>
     </section>
@@ -1431,6 +1659,7 @@ $("refresh").onclick = async () => {
       loadEnhance(),
       checkGame(true),
       !$("paneFilter").hidden ? loadFilters() : Promise.resolve(),
+      !$("paneCampaign").hidden ? refreshCampaignZone(false) : Promise.resolve(),
     ]);
     const wait = Math.max(0, 400 - (Date.now() - t0));
     if (wait) await new Promise((r) => setTimeout(r, wait));
@@ -1731,11 +1960,12 @@ window.__demo = (kind) => {
 
 const firstLoad = refresh(false);
 
-// ── 分页切换（控制台 / 过滤器）──
+// ── 分页切换（控制台 / 过滤器 / 剧情）──
 function switchTab(name) {
   for (const [t, b, p] of [
     ["main", "tabMain", "paneMain"],
     ["filter", "tabFilter", "paneFilter"],
+    ["campaign", "tabCampaign", "paneCampaign"],
   ]) {
     const on = t === name;
     $(b).classList.toggle("on", on);
@@ -1744,9 +1974,11 @@ function switchTab(name) {
   }
   if (name === "main") loadEnhance();
   if (name === "filter") loadFilters();
+  if (name === "campaign") openCampaignTab();
 }
 $("tabMain").onclick = () => switchTab("main");
 $("tabFilter").onclick = () => switchTab("filter");
+$("tabCampaign").onclick = () => switchTab("campaign");
 
 // ── 增强选项 & .ini 预设 ──
 let curOpts = { fontBold: false, questFont: "large", markMainQuests: true, glossary: false };
@@ -1943,6 +2175,249 @@ $("flImport").onclick = async () => {
   } catch (e) { setLog(["❌ " + e.message]); }
 };
 $("flOpen").onclick = () => mygo.call("Svc.OpenFiltersDir").catch((e) => setLog(["❌ " + e.message]));
+
+// ── 剧情助手（只读 Client.txt 区域追踪 + domistae/poe2-leveling MIT 路线）──
+let campData = null, campAct = 1, campZone = null, campLastKey = "";
+let campDone = new Set(), campPermOnly = false, campFollow = true, campTimer = null;
+try {
+  const savedDone = JSON.parse(localStorage.getItem("poe2zhCampDone") || "[]");
+  if (Array.isArray(savedDone)) campDone = new Set(savedDone);
+  campPermOnly = localStorage.getItem("poe2zhCampPerm") === "1";
+  const sf = localStorage.getItem("poe2zhCampFollow");
+  if (sf === "0") campFollow = false;
+} catch {}
+function saveCampState() {
+  try {
+    localStorage.setItem("poe2zhCampDone", JSON.stringify([...campDone]));
+    localStorage.setItem("poe2zhCampPerm", campPermOnly ? "1" : "0");
+    localStorage.setItem("poe2zhCampFollow", campFollow ? "1" : "0");
+  } catch {}
+}
+function zoneMatches(z, cur) {
+  if (!cur || !cur.found) return false;
+  if (cur.areaId && (z.id === cur.areaId || (Array.isArray(z.aliases) && z.aliases.includes(cur.areaId)))) return true;
+  if (cur.name && z.zh === cur.name) return true;
+  return false;
+}
+function findActForZone(cur) {
+  if (!campData || !cur || !cur.found) return null;
+  for (const a of campData.acts) {
+    for (const z of a.zones) {
+      if (zoneMatches(z, cur)) return { act: a.act, zone: z };
+    }
+  }
+  const m = /^G([1-6])_/.exec(cur.areaId || "");
+  if (m) return { act: Number(m[1]), zone: null };
+  return null;
+}
+function isPermStep(s) {
+  return Array.isArray(s.tags) && s.tags.some((tg) => tg.k === "perm" || tg.k === "asc" || tg.k === "choice" || tg.k === "craft");
+}
+function paintCampLoc() {
+  const dot = $("campDot"), txt = $("campLocText");
+  if (!campZone || !campZone.found) {
+    dot.classList.add("off");
+    txt.textContent = (campZone && campZone.error) ? campZone.error : "尚未检测到游戏区域记录";
+    return;
+  }
+  dot.classList.toggle("off", !campZone.running);
+  const hit = findActForZone(campZone);
+  const actTxt = hit ? `第 ${hit.act} 幕 · ` : "";
+  const nm = campZone.name || (hit && hit.zone ? hit.zone.zh : campZone.areaId);
+  const meta = [campZone.areaId, campZone.level ? `Lv.${campZone.level}` : ""].filter(Boolean).join(" · ");
+  txt.textContent = `当前：${actTxt}${nm}` + (meta ? ` (${meta})` : "") + (campZone.running ? "" : " · 上次记录");
+}
+function renderCampaign(scrollToCur) {
+  $("campPermBtn").classList.toggle("on", campPermOnly);
+  $("campFollowBtn").classList.toggle("on", campFollow);
+  if (!campData) return;
+
+  const tabs = $("campActs");
+  tabs.innerHTML = "";
+  for (const a of campData.acts) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = `${a.act} 幕`;
+    b.title = `${a.title}（${a.range}）`;
+    b.classList.toggle("on", a.act === campAct);
+    b.onclick = () => { campAct = a.act; renderCampaign(false); };
+    tabs.appendChild(b);
+  }
+
+  const actObj = campData.acts.find((a) => a.act === campAct) || campData.acts[0];
+  let total = 0, done = 0;
+  for (const z of actObj.zones) {
+    for (const s of z.steps) {
+      total++;
+      if (campDone.has(s.id)) done++;
+    }
+  }
+  $("campProg").textContent = `${actObj.range} · ${done}/${total}`;
+
+  const list = $("campList");
+  list.innerHTML = "";
+  let curEl = null;
+  for (const z of actObj.zones) {
+    const steps = campPermOnly ? z.steps.filter(isPermStep) : z.steps;
+    if (campPermOnly && steps.length === 0) continue;
+    const isCur = zoneMatches(z, campZone);
+    const card = document.createElement("div");
+    card.className = "camp-zone" + (isCur ? " cur" : "");
+    const head = document.createElement("div");
+    head.className = "camp-zhead";
+    const title = document.createElement("div");
+    title.className = "camp-ztitle";
+    const nm = document.createElement("span");
+    nm.textContent = z.zh;
+    title.appendChild(nm);
+    if (isCur) {
+      const p = document.createElement("span");
+      p.className = "camp-zpill cur";
+      p.textContent = "当前";
+      title.appendChild(p);
+    }
+    if (z.town) {
+      const p = document.createElement("span");
+      p.className = "camp-zpill";
+      p.textContent = "营地";
+      title.appendChild(p);
+    } else if (z.wp) {
+      const p = document.createElement("span");
+      p.className = "camp-zpill";
+      p.textContent = "传送点";
+      title.appendChild(p);
+    }
+    const meta = document.createElement("span");
+    meta.className = "camp-zmeta";
+    meta.textContent = `${z.id} · Lv.${z.lvl}`;
+    head.append(title, meta);
+    card.appendChild(head);
+
+    const sbox = document.createElement("div");
+    sbox.className = "camp-steps";
+    for (const s of steps) {
+      const row = document.createElement("div");
+      const checked = campDone.has(s.id);
+      row.className = "camp-step" + (checked ? " done" : "");
+      const chk = document.createElement("span");
+      chk.className = "camp-chk";
+      chk.textContent = checked ? "✓" : "";
+      const stxt = document.createElement("div");
+      stxt.className = "camp-stxt";
+      stxt.appendChild(document.createTextNode(s.text));
+      if (Array.isArray(s.tags) && s.tags.length) {
+        const tgWrap = document.createElement("span");
+        tgWrap.className = "camp-tags";
+        for (const tg of s.tags) {
+          const sp = document.createElement("span");
+          sp.className = "rtag " + (tg.k || "");
+          sp.textContent = tg.t;
+          tgWrap.appendChild(sp);
+        }
+        stxt.appendChild(tgWrap);
+      }
+      row.onclick = () => {
+        if (campDone.has(s.id)) campDone.delete(s.id);
+        else campDone.add(s.id);
+        saveCampState();
+        renderCampaign(false);
+      };
+      row.append(chk, stxt);
+      sbox.appendChild(row);
+    }
+    card.appendChild(sbox);
+    list.appendChild(card);
+    if (isCur) curEl = card;
+  }
+  if (!list.children.length) {
+    const empty = document.createElement("div");
+    empty.className = "filter-empty";
+    empty.textContent = "本幕没有匹配的永久奖励条目";
+    list.appendChild(empty);
+  }
+  if (scrollToCur && curEl) {
+    requestAnimationFrame(() => curEl.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }
+}
+async function refreshCampaignZone(forceLocate) {
+  if (DEMO) return;
+  try {
+    campZone = await mygo.call("Svc.GetCurrentZone");
+    paintCampLoc();
+    const key = campZone && campZone.found ? `${campZone.areaId}|${campZone.name}` : "";
+    const changed = key && key !== campLastKey;
+    if (changed) campLastKey = key;
+    if ((forceLocate || (campFollow && changed)) && campData) {
+      const hit = findActForZone(campZone);
+      if (hit) campAct = hit.act;
+      renderCampaign(true);
+    } else if (campData) {
+      renderCampaign(false);
+    }
+  } catch (e) {
+    $("campLocText").textContent = "读取当前区域失败：" + e.message;
+  }
+}
+async function openCampaignTab() {
+  if (DEMO) return;
+  try {
+    const on = await mygo.call("Svc.GetZoneNotify");
+    $("campNotifyBtn").classList.toggle("on", !!on);
+  } catch {}
+  if (!campData) {
+    try {
+      const raw = await mygo.call("Svc.GetCampaignData");
+      campData = JSON.parse(raw);
+    } catch (e) {
+      $("campList").innerHTML = "";
+      const err = document.createElement("div");
+      err.className = "filter-empty";
+      err.textContent = "加载剧情数据失败：" + e.message;
+      $("campList").appendChild(err);
+      return;
+    }
+  }
+  renderCampaign(false);
+  await refreshCampaignZone(true);
+  if (!campTimer) {
+    campTimer = setInterval(() => {
+      if (!$("paneCampaign").hidden && !window.__noPoll) refreshCampaignZone(false);
+    }, 3000);
+  }
+}
+$("campPermBtn").onclick = () => { campPermOnly = !campPermOnly; saveCampState(); renderCampaign(false); };
+$("campFollowBtn").onclick = () => {
+  campFollow = !campFollow;
+  saveCampState();
+  renderCampaign(false);
+  if (campFollow) refreshCampaignZone(true);
+};
+$("campLocate").onclick = () => refreshCampaignZone(true);
+$("campNotifyBtn").onclick = async () => {
+  if (DEMO) return;
+  const next = !$("campNotifyBtn").classList.contains("on");
+  try {
+    const saved = await mygo.call("Svc.SetZoneNotify", next);
+    $("campNotifyBtn").classList.toggle("on", !!saved);
+    setLog([saved ? "✅ 已开启进图通知：进入含永久/重要奖励的新地图时发送 macOS 静音横幅。" : "已关闭进图通知。"]);
+  } catch (e) { setLog(["❌ " + e.message]); }
+};
+$("campNotifyTest").onclick = async () => {
+  if (DEMO) return;
+  $("campNotifyTest").disabled = true;
+  try {
+    setLog([await mygo.call("Svc.TestZoneNotify")]);
+  } catch (e) { setLog(["❌ " + e.message]); }
+  finally { $("campNotifyTest").disabled = false; }
+};
+$("campReset").onclick = () => {
+  if (!campData) return;
+  const actObj = campData.acts.find((a) => a.act === campAct);
+  if (!actObj || !confirm(`确定清空「${actObj.title}」的勾选进度吗？`)) return;
+  for (const z of actObj.zones) for (const s of z.steps) campDone.delete(s.id);
+  saveCampState();
+  renderCampaign(false);
+};
 
 // ── 一键日志体检 ──
 $("runDiag").onclick = async () => {
