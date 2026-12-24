@@ -37,15 +37,6 @@ type appConfig struct {
 	LastBuild       string `json:"LastBuild,omitempty"`
 	LastIndexSig    string `json:"LastIndexSig,omitempty"`
 	LastLocalizedAt string `json:"LastLocalizedAt,omitempty"`
-	// v1.0.28 进图通知开关（nil=默认开）
-	ZoneNotify *bool `json:"ZoneNotify,omitempty"`
-}
-
-func zoneNotifyEnabled(cfg appConfig) bool {
-	if cfg.ZoneNotify == nil {
-		return true
-	}
-	return *cfg.ZoneNotify
 }
 
 func defaultPatchOpts() PatchOpts {

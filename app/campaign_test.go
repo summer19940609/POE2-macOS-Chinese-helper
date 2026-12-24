@@ -56,15 +56,4 @@ func TestCampaignJSONAndRegex(t *testing.T) {
 	if m := reLoadScreen.FindStringSubmatch(loadLine); m == nil || m[2] != "丛林遗迹" {
 		t.Fatalf("reLoadScreen failed: %v", m)
 	}
-
-	title, sub, body, ok := buildZoneNotification(ZoneInfo{Found: true, AreaID: "G3_3", Name: "丛林遗迹", Level: "34"})
-	if !ok || title != "第 3 幕 · 丛林遗迹" || sub == "" || body == "" {
-		t.Fatalf("expected notification for G3_3, got ok=%v title=%q sub=%q body=%q", ok, title, sub, body)
-	}
-	if _, _, _, ok2 := buildZoneNotification(ZoneInfo{Found: true, AreaID: "G1_1", Name: "河岸", Level: "1"}); ok2 {
-		t.Fatalf("expected no key-reward notification for G1_1")
-	}
-	if _, _, _, ok3 := buildZoneNotification(ZoneInfo{Found: true, AreaID: "G2_8", Name: "戴斯哈", Level: "26"}); !ok3 {
-		t.Fatalf("expected alias G2_8 to match G2_8a")
-	}
 }

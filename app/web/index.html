@@ -1353,8 +1353,6 @@
           <div class="camp-opts">
             <button type="button" class="chip-toggle" id="campPermBtn">仅永久奖励</button>
             <button type="button" class="chip-toggle on" id="campFollowBtn">跟随区域</button>
-            <button type="button" class="chip-toggle on" id="campNotifyBtn" title="进入含永久奖励/升华/重要解锁的新地图时发送 macOS 静音通知">进图通知</button>
-            <button type="button" class="btn xs" id="campNotifyTest" title="发送一条测试系统通知">测试</button>
             <button type="button" class="btn xs" id="campReset">重置本幕</button>
           </div>
         </div>
@@ -2393,10 +2391,6 @@ async function refreshCampaignZone(forceLocate) {
 }
 async function openCampaignTab() {
   if (DEMO) return;
-  try {
-    const on = await mygo.call("Svc.GetZoneNotify");
-    $("campNotifyBtn").classList.toggle("on", !!on);
-  } catch {}
   if (!campData) {
     try {
       const raw = await mygo.call("Svc.GetCampaignData");
@@ -2426,23 +2420,6 @@ $("campFollowBtn").onclick = () => {
   if (campFollow) refreshCampaignZone(true);
 };
 $("campLocate").onclick = () => refreshCampaignZone(true);
-$("campNotifyBtn").onclick = async () => {
-  if (DEMO) return;
-  const next = !$("campNotifyBtn").classList.contains("on");
-  try {
-    const saved = await mygo.call("Svc.SetZoneNotify", next);
-    $("campNotifyBtn").classList.toggle("on", !!saved);
-    setLog([saved ? "✅ 已开启进图通知：进入含永久/重要奖励的新地图时发送 macOS 静音横幅。" : "已关闭进图通知。"]);
-  } catch (e) { setLog(["❌ " + e.message]); }
-};
-$("campNotifyTest").onclick = async () => {
-  if (DEMO) return;
-  $("campNotifyTest").disabled = true;
-  try {
-    setLog([await mygo.call("Svc.TestZoneNotify")]);
-  } catch (e) { setLog(["❌ " + e.message]); }
-  finally { $("campNotifyTest").disabled = false; }
-};
 $("campReset").onclick = () => {
   if (!campData) return;
   const actObj = campData.acts.find((a) => a.act === campAct);
