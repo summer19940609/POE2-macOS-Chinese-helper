@@ -31,6 +31,11 @@ type PatchOpts struct {
 type appConfig struct {
 	Path string    `json:"Path"`
 	Opts PatchOpts `json:"Opts"`
+	// v1.0.21 更新检测：上次汉化的语言/Build/索引指纹/时间
+	LastLang        string `json:"LastLang,omitempty"`
+	LastBuild       string `json:"LastBuild,omitempty"`
+	LastIndexSig    string `json:"LastIndexSig,omitempty"`
+	LastLocalizedAt string `json:"LastLocalizedAt,omitempty"`
 }
 
 func defaultPatchOpts() PatchOpts {
@@ -63,9 +68,10 @@ func loadAppConfig() appConfig {
 		return cfg
 	}
 	if _, hasOpts := raw["Opts"]; !hasOpts {
-		var old struct{ Path string }
+		var old appConfig
 		if json.Unmarshal(b, &old) == nil {
-			cfg.Path = old.Path
+			old.Opts = cfg.Opts
+			return old
 		}
 		return cfg
 	}

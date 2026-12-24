@@ -253,6 +253,12 @@
     font-weight: 600;
     cursor: pointer;
   }
+  .repatch-banner {
+    display: flex; align-items: center; gap: 8px; margin-top: 8px;
+    padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45;
+    background: var(--accent-soft); color: var(--ink); border: 1px solid var(--accent);
+  }
+  .repatch-banner .btn { flex: none; }
   .gamever.new .gamever-main {
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -867,6 +873,10 @@
               </div>
             </div>
             <div class="gamever" id="gamever"></div>
+            <div class="repatch-banner" id="repatchBanner" style="display:none">
+              <span id="repatchMsg"></span>
+              <button type="button" class="btn primary xs" id="repatchBtn">一键重新汉化</button>
+            </div>
           </div>
           <div class="dir-strip">
             <span class="dir-label">游戏目录</span>
@@ -881,6 +891,8 @@
             <span class="bak-tag" id="backupTag">未备份</span>
             <div class="path" id="backupPath">—</div>
             <div class="dir-btns">
+              <button type="button" class="btn xs" id="preflight" title="汉化前兼容性预检（只读）">预检</button>
+              <button type="button" class="btn xs" id="verifyBackup" title="校验英文原版备份完整性（只读）">校验备份</button>
               <button type="button" class="btn xs" id="openBackup" disabled>打开</button>
             </div>
           </div>
@@ -1299,6 +1311,7 @@ async function poll() {
   render({ ...info, busy: false });
   await refresh(false);
   checkGame(false);
+  checkWatch();
 }
 
 $("cancelTask").onclick = async () => {
@@ -1398,6 +1411,26 @@ function showGupd(g, fromLaunch) {
   openDlg($("gupd"));
 }
 $("gamever").onclick = () => { if (gv && gv.newer) showGupd(gv, false); };
+$("preflight").onclick = async () => {
+  try { const pf = await mygo.call("Svc.Preflight"); setLog(pf.lines || []); }
+  catch (e) { setLog(["❌ " + e.message]); }
+};
+$("verifyBackup").onclick = async () => {
+  try { const bi = await mygo.call("Svc.VerifyBackup"); setLog(bi.lines || []); }
+  catch (e) { setLog(["❌ " + e.message]); }
+};
+let watchLang = "zh";
+async function checkWatch() {
+  if (DEMO || !info.valid || info.busy) return;
+  try {
+    const w = await mygo.call("Svc.WatchStatus");
+    const show = !!(w && w.needsRepatch);
+    $("repatchBanner").style.display = show ? "" : "none";
+    if (show) { $("repatchMsg").textContent = w.msg; watchLang = w.lastLang || "zh"; }
+  } catch {}
+}
+$("repatchBtn").onclick = () => { $("repatchBanner").style.display = "none"; act("Svc.LocalizeLang", "", watchLang); };
+setInterval(checkWatch, 60000);
 $("gupdGo").onclick = () => { closeDlg($("gupd")); act("Svc.UpdateGame"); };
 $("gupdAnyway").onclick = () => { closeDlg($("gupd")); doLaunch(); };
 $("gupdClose").onclick = () => closeDlg($("gupd"));
@@ -1550,7 +1583,7 @@ window.__demo = (kind) => {
   if (kind === "running") { render({ ...base, state: "ZH", running: true }); busyUI(false, "运行日志"); setLog(["已通过 Steam 启动繁中版。"]); }
 };
 
-const firstLoad = refresh(false);
+const firstLoad = refresh(false).then(() => checkWatch());
 
 // ── 分页切换（控制台 / 过滤器）──
 function switchTab(name) {

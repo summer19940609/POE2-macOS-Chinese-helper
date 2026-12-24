@@ -45,7 +45,7 @@ const repo = "summer19940609/POE2-macOS-Chinese-helper"
 
 type Info struct {
 	Path        string `json:"path"`
-	Mode        string `json:"mode"`     // standalone / steam / ""
+	Mode        string `json:"mode"` // standalone / steam / ""
 	Valid       bool   `json:"valid"`
 	State       string `json:"state"`    // ZH / EN / ?
 	StateErr    string `json:"stateErr"` // State 为 ? 时的具体原因
@@ -664,7 +664,13 @@ func (s *Svc) LocalizeLang(lang string) error {
 	if err != nil {
 		return err
 	}
-	go func() { s.finish(s.localize(ctx, g, sc), done) }()
+	go func() {
+		err := s.localize(ctx, g, sc)
+		if err == nil {
+			recordBaseline(g, map[bool]string{true: "zhs", false: "zh"}[sc])
+		}
+		s.finish(err, done)
+	}()
 	return nil
 }
 
@@ -880,6 +886,9 @@ func (s *Svc) localize(ctx context.Context, g string, sc bool) error {
 	if ctx.Err() != nil {
 		return errCancelled
 	}
+	if err := s.runPreflight(g, st); err != nil {
+		return err
+	}
 	s.say("检查游戏版本……")
 	gv := s.gameVer(g, true)
 	if ctx.Err() != nil {
@@ -899,6 +908,7 @@ func (s *Svc) localize(ctx context.Context, g string, sc bool) error {
 		} else {
 			os.Remove(officialVerFile(g))
 		}
+		writeBackupMeta(g, []string{"Content.ggpk.official"})
 	case "ZH", "ZHS":
 		if !fileExists(off) {
 			return errors.New("当前已是中文版，但找不到英文原版副本 Content.ggpk.official")
@@ -994,6 +1004,9 @@ func (s *Svc) localizeSteam(ctx context.Context, g, root string, sc bool) error 
 	st, why := readState(g)
 	if ctx.Err() != nil {
 		return errCancelled
+	}
+	if err := s.runPreflight(g, st); err != nil {
+		return err
 	}
 	s.say("检查 Steam 游戏版本……")
 	gv := s.gameVer(g, true)
@@ -1129,6 +1142,7 @@ func (s *Svc) localizeSteam(ctx context.Context, g, root string, sc bool) error 
 		} else {
 			os.Remove(officialGGGVerFile(g))
 		}
+		writeBackupMeta(g, m.Files)
 	}
 
 	s.say("写入%s文件到 Steam 目录……", shortLabel)
@@ -1198,7 +1212,7 @@ func (s *Svc) Restore() error {
 		return err
 	}
 	go func() {
-		s.finish(func() error {
+		err := func() error {
 			if gameMode(g) == "steam" {
 				if err := s.restoreSteam(g); err != nil {
 					return err
@@ -1216,7 +1230,11 @@ func (s *Svc) Restore() error {
 			}
 			s.say("✅ 已还原为英文原版。现在可以正常使用官方启动器（游戏有更新时它会自动下载）。")
 			return nil
-		}(), "EN")
+		}()
+		if err == nil {
+			recordBaseline(g, "")
+		}
+		s.finish(err, "EN")
 	}()
 	return nil
 }
@@ -1355,6 +1373,7 @@ func formatLocalTime(t time.Time) string {
 	}
 	return t.Local().Format("2006-01-02 15:04")
 }
+
 // localGameVer 从游戏日志里找最后一次官方启动器更新到的版本；找不到返回 ""。
 func localGameVer(g string) string {
 	f, err := os.Open(filepath.Join(g, "Cache/Logs/Client.txt"))
