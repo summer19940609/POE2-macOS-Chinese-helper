@@ -390,7 +390,7 @@ func iniPresetUpdates(preset string) (map[string]map[string]string, string, erro
 	var label string
 	switch preset {
 	case "m4perf":
-		label = "M4 保帧优化（1080p + MetalFX Quality + 关全局光照/低阴影 + 动态分辨率保 60 + 低声音通道/关混响 + 关震屏）"
+		label = "M4 保帧优化（1080p + MetalFX Quality + 关全局光照/低阴影 + 动态分辨率保 60 + 低声音通道/关混响 + 关震屏 + 过滤物品隐藏/大号粉色光标/低血闪烁/时钟）"
 		updates = map[string]map[string]string{
 			"DISPLAY": {
 				"resolution_width":                   "1920",
@@ -424,6 +424,11 @@ func iniPresetUpdates(preset string) (map[string]map[string]string, string, erro
 			},
 			"UI": {
 				"reduce_user_interface_animations": "true",
+				"hide_all_filtered_ground_items":   "true",
+				"mouse_cursor_size":                "1.5",
+				"default_mouse_cursor":             "ContrastPinkArmour",
+				"pulse_player_life_when_low":       "true",
+				"show_clock":                       "true",
 			},
 			"GENERAL": {
 				"engine_multithreading_mode": "enabled",

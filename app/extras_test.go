@@ -152,7 +152,14 @@ func TestM4PerfPresetIniUpdate(t *testing.T) {
 			"bloom_strength": "0.25", "triple_buffering": "false",
 		},
 		"SOUND":   {"channel_count": "low", "reverb_enabled2": "false", "mute_in_background": "true"},
-		"UI":      {"reduce_user_interface_animations": "true"},
+		"UI": {
+			"reduce_user_interface_animations": "true",
+			"hide_all_filtered_ground_items":   "true",
+			"mouse_cursor_size":                "1.5",
+			"default_mouse_cursor":             "ContrastPinkArmour",
+			"pulse_player_life_when_low":       "true",
+			"show_clock":                       "true",
+		},
 		"GENERAL": {"engine_multithreading_mode": "enabled"},
 	}
 	for sec, kv := range want {
