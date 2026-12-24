@@ -728,22 +728,22 @@
   .sec-title { font-size: 12px; font-weight: 700; color: var(--ink); white-space: nowrap; }
   .sec-note { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .opt-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
   .opt-tile {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 7px 9px;
+    gap: 10px;
+    padding: 6px 10px;
     border-radius: 9px;
     border: 1px solid var(--border);
     background: var(--surface-sub);
     min-width: 0;
   }
-  .opt-tile.wide { grid-column: 1 / -1; }
+  .opt-tile .sw { margin-left: auto; }
   .opt-row {
     display: flex;
     align-items: center;
