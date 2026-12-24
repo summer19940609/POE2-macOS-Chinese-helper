@@ -126,6 +126,47 @@ func TestQolEnhancedIniUpdate(t *testing.T) {
 	}
 }
 
+func TestM4PerfPresetIniUpdate(t *testing.T) {
+	updates, label, err := iniPresetUpdates("m4perf")
+	if err != nil {
+		t.Fatalf("m4perf preset error: %v", err)
+	}
+	if label == "" {
+		t.Fatalf("m4perf label empty")
+	}
+	raw := "[DISPLAY]\nresolution_width=3840\ntexture_filtering=4\nshadow_type=High\n[SOUND]\nchannel_count=high\nreverb_enabled2=true\n[UI]\nreduce_user_interface_animations=false\n[GENERAL]\nengine_multithreading_mode=disabled\n"
+	m := parseIniMap(updateIniValues(raw, updates))
+	want := map[string]map[string]string{
+		"DISPLAY": {
+			"resolution_width": "1920", "resolution_height": "1080",
+			"upscale": "MetalFX", "upscale_quality": "Quality",
+			"screenspace_effects": "0", "screenspace_effects_resolution": "0",
+			"texture_filtering": "8", "texture_quality": "TextureQualityMedium",
+			"shadow_type": "Low", "global_illumination_detail": "0",
+			"light_quality": "0", "water_detail": "0",
+			"use_dynamic_particle_culling2": "true",
+			"use_dynamic_resolution":        "true", "dynamic_resolution_fps": "60",
+			"framerate_limit": "60", "framerate_limit_enabled": "true",
+			"background_framerate_limit": "30", "background_framerate_limit_enabled": "true",
+			"screen_shake_v2": "false", "camera_zrotation": "false",
+			"bloom_strength": "0.25", "triple_buffering": "false",
+		},
+		"SOUND":   {"channel_count": "low", "reverb_enabled2": "false", "mute_in_background": "true"},
+		"UI":      {"reduce_user_interface_animations": "true"},
+		"GENERAL": {"engine_multithreading_mode": "enabled"},
+	}
+	for sec, kv := range want {
+		for k, v := range kv {
+			if m[sec][k] != v {
+				t.Fatalf("%s.%s = %q, want %q", sec, k, m[sec][k], v)
+			}
+		}
+	}
+	if _, _, err := iniPresetUpdates("nope"); err == nil {
+		t.Fatalf("expected error for unknown preset")
+	}
+}
+
 func TestOpenQuickLinkRejectsUnknown(t *testing.T) {
 	s := &Svc{}
 	if err := s.OpenQuickLink("evil"); err == nil {

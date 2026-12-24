@@ -37,6 +37,15 @@ type appConfig struct {
 	LastBuild       string `json:"LastBuild,omitempty"`
 	LastIndexSig    string `json:"LastIndexSig,omitempty"`
 	LastLocalizedAt string `json:"LastLocalizedAt,omitempty"`
+	// v1.0.28 进图通知开关（nil=默认开）
+	ZoneNotify *bool `json:"ZoneNotify,omitempty"`
+}
+
+func zoneNotifyEnabled(cfg appConfig) bool {
+	if cfg.ZoneNotify == nil {
+		return true
+	}
+	return *cfg.ZoneNotify
 }
 
 func defaultPatchOpts() PatchOpts {
@@ -375,9 +384,60 @@ func (s *Svc) ApplyIniPreset(preset string) (string, error) {
 		}
 		return "✅ 已恢复 poe2_production_Config.ini 到初次修改前的备份。", nil
 	}
+	updates, label, err := iniPresetUpdates(preset)
+	if err != nil {
+		return "", err
+	}
+	return s.editGameIni(func(raw string) (string, string, error) {
+		return updateIniValues(raw, updates), "✅ 已应用画面预设：" + label, nil
+	})
+}
+
+// iniPresetUpdates 返回预设要写入 ini 的键值与说明文案。
+func iniPresetUpdates(preset string) (map[string]map[string]string, string, error) {
 	var updates map[string]map[string]string
 	var label string
 	switch preset {
+	case "m4perf":
+		label = "M4 保帧优化（1080p + MetalFX Quality + 关全局光照/低阴影 + 动态分辨率保 60 + 低声音通道/关混响 + 关震屏）"
+		updates = map[string]map[string]string{
+			"DISPLAY": {
+				"resolution_width":                   "1920",
+				"resolution_height":                  "1080",
+				"upscale":                            "MetalFX",
+				"upscale_quality":                    "Quality",
+				"screenspace_effects":                "0",
+				"screenspace_effects_resolution":     "0",
+				"texture_filtering":                  "8",
+				"texture_quality":                    "TextureQualityMedium",
+				"shadow_type":                        "Low",
+				"global_illumination_detail":         "0",
+				"light_quality":                      "0",
+				"water_detail":                       "0",
+				"use_dynamic_particle_culling2":      "true",
+				"use_dynamic_resolution":             "true",
+				"dynamic_resolution_fps":             "60",
+				"framerate_limit":                    "60",
+				"framerate_limit_enabled":            "true",
+				"background_framerate_limit":         "30",
+				"background_framerate_limit_enabled": "true",
+				"screen_shake_v2":                    "false",
+				"camera_zrotation":                   "false",
+				"bloom_strength":                     "0.25",
+				"triple_buffering":                   "false",
+			},
+			"SOUND": {
+				"channel_count":      "low",
+				"reverb_enabled2":    "false",
+				"mute_in_background": "true",
+			},
+			"UI": {
+				"reduce_user_interface_animations": "true",
+			},
+			"GENERAL": {
+				"engine_multithreading_mode": "enabled",
+			},
+		}
 	case "fps60":
 		label = "保 60 帧（1920×1080 + MetalFX Quality + 关闭屏幕空间特效）"
 		updates = map[string]map[string]string{
@@ -403,11 +463,9 @@ func (s *Svc) ApplyIniPreset(preset string) (string, error) {
 			},
 		}
 	default:
-		return "", errors.New("未知预设：" + preset)
+		return nil, "", errors.New("未知预设：" + preset)
 	}
-	return s.editGameIni(func(raw string) (string, string, error) {
-		return updateIniValues(raw, updates), "✅ 已应用画面预设：" + label, nil
-	})
+	return updates, label, nil
 }
 
 func (s *Svc) SetBilingual(items, skills bool) (string, error) {
