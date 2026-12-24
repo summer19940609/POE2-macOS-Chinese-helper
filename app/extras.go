@@ -799,12 +799,12 @@ const nsLatestReleaseURL = "https://api.github.com/repos/NeverSinkDev/NeverSink-
 const nsRemoteCacheTTL = 6 * time.Hour
 
 type NeverSinkVersionInfo struct {
-	LocalTag  string `json:"localTag"`
-	LocalDate string `json:"localDate"`
-	LocalTier string `json:"localTier"`
-	RemoteTag string `json:"remoteTag"`
+	LocalTag   string `json:"localTag"`
+	LocalDate  string `json:"localDate"`
+	LocalTier  string `json:"localTier"`
+	RemoteTag  string `json:"remoteTag"`
 	RemoteDate string `json:"remoteDate"`
-	HasUpdate bool   `json:"hasUpdate"`
+	HasUpdate  bool   `json:"hasUpdate"`
 }
 
 func parseNSRelease(body []byte) (tag, date string, err error) {

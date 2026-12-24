@@ -151,7 +151,7 @@ func TestM4PerfPresetIniUpdate(t *testing.T) {
 			"screen_shake_v2": "false", "camera_zrotation": "false",
 			"bloom_strength": "0.25", "triple_buffering": "false",
 		},
-		"SOUND":   {"channel_count": "low", "reverb_enabled2": "false", "mute_in_background": "true"},
+		"SOUND": {"channel_count": "low", "reverb_enabled2": "false", "mute_in_background": "true"},
 		"UI": {
 			"reduce_user_interface_animations": "true",
 			"hide_all_filtered_ground_items":   "true",
