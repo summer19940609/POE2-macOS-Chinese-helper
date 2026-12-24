@@ -818,6 +818,14 @@
     gap: 7px;
     margin-top: 7px;
   }
+  .preset-row .btn.selected {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .preset-row .btn.selected:hover:not(:disabled) { background: var(--accent-soft-hover); border-color: var(--accent); }
   .ini-summary {
     font: 11px/1.4 var(--mono);
     color: var(--ink-2);
@@ -1233,10 +1241,10 @@
             </div>
             <div class="ini-summary" id="iniSummary">正在读取 poe2_production_Config.ini…</div>
             <div class="preset-row">
-              <button type="button" class="btn xs" id="preM4" title="1080p + MetalFX Quality、关全局光照/低阴影、动态分辨率保 60、材质中+8x 过滤、低声音通道/关混响、关震屏/镜头旋转、bloom 0.25、过滤物品完全隐藏、大号粉色光标、低血闪烁、时钟">M4 保帧优化</button>
-              <button type="button" class="btn xs" id="preFps60">保 60 帧 (1080p)</button>
-              <button type="button" class="btn xs" id="pre2k">清晰 2K</button>
-              <button type="button" class="btn xs" id="preRestore">恢复备份</button>
+              <button type="button" class="btn xs selected" id="preM4" aria-pressed="true" title="1080p + MetalFX Quality、关全局光照/低阴影、动态分辨率保 60、材质中+8x 过滤、低声音通道/关混响、关震屏/镜头旋转、bloom 0.25、过滤物品完全隐藏、大号粉色光标、低血闪烁、时钟">M4 保帧优化</button>
+              <button type="button" class="btn xs" id="preFps60" aria-pressed="false">保 60 帧 (1080p)</button>
+              <button type="button" class="btn xs" id="pre2k" aria-pressed="false">清晰 2K</button>
+              <button type="button" class="btn xs" id="preRestore" aria-pressed="false">恢复备份</button>
             </div>
           </div>
           <div class="panel-sec">
@@ -2066,11 +2074,32 @@ $("qfStd").onclick = () => saveOpts({ questFont: "std" }, "任务追踪字号=�
 $("qfLarge").onclick = () => saveOpts({ questFont: "large" }, "任务追踪字号=偏大(38/36)");
 $("qfXL").onclick = () => saveOpts({ questFont: "xl" }, "任务追踪字号=大号(42/38)");
 
+const presetBtns = { m4perf: "preM4", fps60: "preFps60", sharp2k: "pre2k" };
+function setSelectedPreset(preset) {
+  for (const [name, id] of Object.entries(presetBtns)) {
+    const on = name === preset;
+    $(id).classList.toggle("selected", on);
+    $(id).setAttribute("aria-pressed", on ? "true" : "false");
+  }
+}
+function detectPreset(ini) {
+  if (!ini || !ini.exists) return "m4perf";
+  const w = String(ini.width || ""), h = String(ini.height || "");
+  const up = String(ini.upscale || ""), q = String(ini.upscaleQuality || "");
+  const ss = String(ini.screenspace ?? ""), tf = String(ini.texFilter || "");
+  if (w === "2560" && h === "1440" && up === "MetalFX" && q === "Balanced" && ss === "0") return "sharp2k";
+  if (w === "1920" && h === "1080" && up === "MetalFX" && q === "Quality" && ss === "0") {
+    if (tf === "8") return "m4perf";
+    if (tf === "4") return "fps60";
+  }
+  return "m4perf";
+}
 function paintIni(ini) {
   const sum = $("iniSummary");
+  setSelectedPreset(detectPreset(ini));
   if (!ini || !ini.exists) {
     sum.textContent = "未找到 poe2_production_Config.ini（请先启动过一次游戏）";
-    for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniQol", "preFps60", "pre2k", "preRestore"]) $(id).disabled = true;
+    for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniQol", "preM4", "preFps60", "pre2k", "preRestore"]) $(id).disabled = true;
     return;
   }
   const locked = !!ini.running || !!info.busy;
@@ -2084,6 +2113,7 @@ function paintIni(ini) {
   $("iniPerfCompact").disabled = locked;
   $("iniMapClear").disabled = locked;
   $("iniQol").disabled = locked;
+  $("preM4").disabled = locked;
   $("preFps60").disabled = locked;
   $("pre2k").disabled = locked;
   $("preRestore").disabled = locked || !ini.hasBackup;
@@ -2099,6 +2129,7 @@ async function applyIniPreset(preset) {
   if (preset === "restore" && !confirm("确定恢复 poe2_production_Config.ini 到初次修改前的备份吗？")) return;
   try {
     setLog([await mygo.call("Svc.ApplyIniPreset", preset)]);
+    if (presetBtns[preset]) setSelectedPreset(preset);
     await loadEnhance();
   } catch (e) { setLog(["❌ " + e.message]); }
 }
