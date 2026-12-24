@@ -1623,6 +1623,9 @@ func main() {
 	mygo.SetFrontend(web)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{Title: "流放之路 2 汉化助手", URL: "/", Width: 960, Height: 760})
+		if os.Getenv("POE2ZH_SNAPSHOT") == "" {
+			s.startZoneWatcher()
+		}
 		if out := os.Getenv("POE2ZH_SNAPSHOT"); out != "" { // 自检：逐个界面状态截图后退出（只改界面，不调用任何操作）
 			go func() {
 				time.Sleep(8 * time.Second)

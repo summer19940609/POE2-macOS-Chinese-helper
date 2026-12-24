@@ -7,6 +7,7 @@
 <style>
   :root {
     color-scheme: light dark;
+    accent-color: var(--accent);
     --bg: #f5f7fb;
     --surface: #ffffff;
     --surface-sub: #f8fafc;
@@ -20,6 +21,7 @@
     --accent-soft: #eff6ff;
     --accent-soft-hover: #dbeafe;
     --accent-line: #bfdbfe;
+    --focus-ring: rgba(37, 99, 235, .14);
     --red: #dc2626;
     --red-soft: #fef2f2;
     --red-line: #fecaca;
@@ -43,6 +45,7 @@
       --accent-soft: rgba(59, 130, 246, .16);
       --accent-soft-hover: rgba(59, 130, 246, .24);
       --accent-line: rgba(96, 165, 250, .35);
+      --focus-ring: rgba(59, 130, 246, .24);
       --red: #f87171;
       --red-soft: rgba(248, 113, 113, .14);
       --red-line: rgba(248, 113, 113, .32);
@@ -51,17 +54,37 @@
   }
 
   * { box-sizing: border-box; }
-  button:focus { outline: none; }
+  button:focus, select:focus { outline: none; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  html, body { margin: 0; height: 100%; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+  }
+  *, *::before, *::after {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .path, .filter-name, #log, #log .line, .dlg-body, .dlg-body :not(button), input, textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: text;
+  }
+  #log .line::before, .term-mark {
+    -webkit-user-select: none;
+    user-select: none;
+  }
   body {
     background: var(--bg);
     color: var(--ink);
     font: 13.5px/1.55 var(--sans);
     -webkit-font-smoothing: antialiased;
-    user-select: none;
-    overflow: auto;
+    overflow: hidden;
   }
+  button, a, svg, img { -webkit-user-drag: none; }
 
   #app {
     width: 100%;
@@ -125,6 +148,8 @@
     transition: background .15s, color .15s, border-color .15s;
   }
   .icon-btn:hover { background: var(--surface-sub); color: var(--ink); border-color: var(--border-strong); }
+  .icon-btn:disabled { opacity: .55; cursor: wait; }
+  .icon-btn.spinning svg { animation: r .7s linear infinite; }
   .icon-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   #bUpd.has::after {
     content: "";
@@ -240,13 +265,23 @@
     font-size: 12px;
     line-height: 1.55;
     color: var(--ink-3);
-    min-height: 18px;
+    min-height: 40px;
+  }
+  .gamever-main {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .gamever-meta {
     display: block;
     font-size: 11.5px;
     color: var(--ink-3);
     margin-top: 2px;
+    min-height: 18px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .gamever.new {
     color: var(--red);
@@ -304,7 +339,9 @@
     white-space: nowrap;
     flex: 1;
     min-width: 0;
+    -webkit-user-select: text;
     user-select: text;
+    cursor: text;
   }
   .dir-btns {
     display: flex;
@@ -359,6 +396,13 @@
     border-color: var(--accent-line);
     color: var(--accent);
   }
+  .btn.launch .spin {
+    width: 13px;
+    height: 13px;
+    border-color: currentColor;
+    border-right-color: transparent;
+    flex: none;
+  }
   .btn.launch:hover:not(:disabled) {
     background: var(--accent-soft-hover);
     border-color: var(--accent);
@@ -411,6 +455,7 @@
     font: 700 12px/1 var(--mono);
     color: #60a5fa;
     flex: none;
+    -webkit-user-select: none;
     user-select: none;
   }
   .log-title {
@@ -479,7 +524,9 @@
     white-space: pre-wrap;
     word-break: break-word;
     color: #e2e8f0;
+    -webkit-user-select: text;
     user-select: text;
+    cursor: text;
     scrollbar-color: #334155 #0f172a;
     scrollbar-width: thin;
   }
@@ -495,6 +542,7 @@
     content: "› ";
     color: #60a5fa;
     font-weight: 700;
+    -webkit-user-select: none;
     user-select: none;
   }
   #log .line.ok { color: #7dd3fc; font-weight: 600; }
@@ -554,6 +602,7 @@
     font-size: 13px;
     line-height: 1.65;
     color: var(--ink-2);
+    -webkit-user-select: text;
     user-select: text;
   }
   #help .dlg-head { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
@@ -658,7 +707,7 @@
   }
   .card.fill { flex: 1; display: flex; flex-direction: column; }
   .status-body { padding: 12px 14px 10px; }
-  .status-top { margin-bottom: 6px; }
+  .status-top { margin-bottom: 6px; min-height: 22px; }
   .dir-strip { padding: 7px 14px; gap: 8px; }
   .actions { gap: 8px; }
   .action-row { gap: 8px; }
@@ -765,16 +814,61 @@
     align-items: center;
     gap: 8px;
   }
-  .sel {
+  .sel-wrap {
+    position: relative;
     flex: 1;
     min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+  .sel {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
     height: 32px;
     border-radius: 8px;
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--ink);
     font: 500 12.5px/1 var(--sans);
-    padding: 0 10px;
+    padding: 0 32px 0 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .15s, border-color .15s, box-shadow .15s;
+  }
+  .sel:hover:not(:disabled) {
+    background: var(--surface-sub);
+    border-color: var(--border-strong);
+  }
+  .sel:focus,
+  .sel:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .sel:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+  }
+  .sel-arrow {
+    position: absolute;
+    right: 10px;
+    width: 14px;
+    height: 14px;
+    color: var(--ink-3);
+    pointer-events: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: color .15s;
+  }
+  .sel-wrap:hover .sel:not(:disabled) + .sel-arrow,
+  .sel-wrap .sel:focus + .sel-arrow {
+    color: var(--accent);
   }
   .filter-actions {
     display: flex;
@@ -808,6 +902,8 @@
     white-space: nowrap;
     flex: 1;
     min-width: 0;
+    -webkit-user-select: text;
+    user-select: text;
   }
   .filter-meta {
     font-size: 11px;
@@ -822,6 +918,199 @@
     padding: 16px 8px;
     border: 1px dashed var(--border);
     border-radius: 8px;
+  }
+  /* ── 剧情助手（蓝白紧凑样式，数据参考 domistae/poe2-leveling · MIT）── */
+  .camp-loc {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    margin-bottom: 8px;
+  }
+  .camp-loc-main {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .camp-loc-main span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .camp-loc-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: none;
+  }
+  .camp-loc-dot.off { background: var(--ink-3); }
+  .camp-loc-acts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .camp-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .camp-opts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .chip-toggle {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-2);
+    border-radius: 7px;
+    height: 26px;
+    padding: 0 9px;
+    font: 500 11.5px/1 var(--sans);
+    cursor: pointer;
+    transition: background .15s, color .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  .chip-toggle:hover { background: var(--surface-sub); color: var(--ink); border-color: var(--border-strong); }
+  .chip-toggle.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); font-weight: 600; }
+  .camp-list {
+    max-height: 312px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-right: 2px;
+  }
+  .camp-zone {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-sub);
+    padding: 8px 10px;
+  }
+  .camp-zone.cur {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .camp-zhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+  .camp-ztitle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .camp-zmeta {
+    font: 500 10.5px/1 var(--mono);
+    color: var(--ink-3);
+    white-space: nowrap;
+    flex: none;
+  }
+  .camp-zpill {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink-3);
+    white-space: nowrap;
+    flex: none;
+  }
+  .camp-zpill.cur {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .camp-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .camp-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 4px 6px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: border-color .12s, background .12s, opacity .12s;
+  }
+  .camp-step:hover { border-color: var(--border-strong); }
+  .camp-step.done { opacity: .55; }
+  .camp-chk {
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+    border-radius: 4px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--surface);
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: 700 10px/1 var(--sans);
+    color: #ffffff;
+    transition: background .12s, border-color .12s;
+  }
+  .camp-step.done .camp-chk {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .camp-stxt {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ink);
+  }
+  .camp-step.done .camp-stxt { text-decoration: line-through; color: var(--ink-3); }
+  .camp-tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-left: 5px;
+    vertical-align: middle;
+  }
+  .rtag {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.25;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface-sub);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .rtag.perm, .rtag.asc {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-line);
   }
   @media (max-width: 780px) {
     #app { overflow-y: auto; }
@@ -840,6 +1129,7 @@
       <nav class="tabs" role="tablist" aria-label="功能分页">
         <button type="button" id="tabMain" class="on" role="tab" aria-selected="true">控制台</button>
         <button type="button" id="tabFilter" role="tab" aria-selected="false">过滤器</button>
+        <button type="button" id="tabCampaign" role="tab" aria-selected="false">剧情</button>
       </nav>
       <div class="toolbar">
         <button type="button" class="icon-btn" id="refresh" title="重新检测" aria-label="重新检测">
@@ -872,7 +1162,7 @@
                 <button type="button" id="langZHS">简中</button>
               </div>
             </div>
-            <div class="gamever" id="gamever"></div>
+            <div class="gamever" id="gamever"><span class="gamever-main">正在查询游戏版本…</span><span class="gamever-meta">&nbsp;</span></div>
             <div class="repatch-banner" id="repatchBanner" style="display:none">
               <span id="repatchMsg"></span>
               <button type="button" class="btn primary xs" id="repatchBtn">一键重新汉化</button>
@@ -1009,15 +1299,18 @@
           <span class="sec-note">Preferences/ItemFilters/ · 完全官方允许</span>
         </div>
         <div class="filter-top">
-          <select class="sel" id="nsTier" aria-label="NeverSink 过滤器严格度">
-            <option value="0-SOFT">NeverSink 0-SOFT（宽松 · 适合开荒）</option>
-            <option value="1-REGULAR" selected>NeverSink 1-REGULAR（常规 · 推荐）</option>
-            <option value="2-SEMI-STRICT">NeverSink 2-SEMI-STRICT（半严格）</option>
-            <option value="3-STRICT">NeverSink 3-STRICT（严格 · 异界）</option>
-            <option value="4-VERY-STRICT">NeverSink 4-VERY-STRICT（非常严格）</option>
-            <option value="5-UBER-STRICT">NeverSink 5-UBER-STRICT（超严格）</option>
-            <option value="6-UBER-PLUS-STRICT">NeverSink 6-UBER-PLUS-STRICT（极严）</option>
-          </select>
+          <div class="sel-wrap">
+            <select class="sel" id="nsTier" aria-label="NeverSink 过滤器严格度">
+              <option value="0-SOFT">NeverSink 0-SOFT（宽松 · 适合开荒）</option>
+              <option value="1-REGULAR" selected>NeverSink 1-REGULAR（常规 · 推荐）</option>
+              <option value="2-SEMI-STRICT">NeverSink 2-SEMI-STRICT（半严格）</option>
+              <option value="3-STRICT">NeverSink 3-STRICT（严格 · 异界）</option>
+              <option value="4-VERY-STRICT">NeverSink 4-VERY-STRICT（非常严格）</option>
+              <option value="5-UBER-STRICT">NeverSink 5-UBER-STRICT（超严格）</option>
+              <option value="6-UBER-PLUS-STRICT">NeverSink 6-UBER-PLUS-STRICT（极严）</option>
+            </select>
+            <svg class="sel-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
           <button type="button" class="btn primary sm" id="nsDownload">下载安装</button>
         </div>
         <div class="filter-actions">
@@ -1033,6 +1326,40 @@
         </div>
         <div class="filter-list" id="flList">
           <div class="filter-empty">尚未安装过滤器</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="pane" id="paneCampaign" hidden>
+    <section class="card">
+      <div class="panel-sec">
+        <div class="sec-head">
+          <span class="sec-title">剧情助手（PoE 2 v1.0 · 第 1–6 幕）</span>
+          <span class="sec-note" id="campMeta">参考 domistae/poe2-leveling (MIT) · 只读监听 Client.txt</span>
+        </div>
+        <div class="camp-loc">
+          <div class="camp-loc-main">
+            <span class="camp-loc-dot off" id="campDot"></span>
+            <span id="campLocText">正在读取当前所在区域……</span>
+          </div>
+          <div class="camp-loc-acts">
+            <span class="camp-zmeta" id="campProg">0 / 0</span>
+            <button type="button" class="btn xs" id="campLocate">定位当前</button>
+          </div>
+        </div>
+        <div class="camp-bar">
+          <div class="seg" id="campActs" role="tablist" aria-label="章节切换"></div>
+          <div class="camp-opts">
+            <button type="button" class="chip-toggle" id="campPermBtn">仅永久奖励</button>
+            <button type="button" class="chip-toggle on" id="campFollowBtn">跟随区域</button>
+            <button type="button" class="chip-toggle on" id="campNotifyBtn" title="进入含永久奖励/升华/重要解锁的新地图时发送 macOS 静音通知">进图通知</button>
+            <button type="button" class="btn xs" id="campNotifyTest" title="发送一条测试系统通知">测试</button>
+            <button type="button" class="btn xs" id="campReset">重置本幕</button>
+          </div>
+        </div>
+        <div class="camp-list" id="campList">
+          <div class="filter-empty">正在加载剧情数据……</div>
         </div>
       </div>
     </section>
@@ -1260,8 +1587,11 @@ function render(i) {
   $("en").disabled = lock || !i.hasOfficial || i.state === "EN";
   $("v1").disabled = lock || !i.hasV1;
   $("v1row").style.display = i.hasV1 ? "" : "none";
-  $("launch").disabled = i.busy || !i.valid || i.running;
-  $("launchText").textContent = i.state === "ZHS" ? "进入游戏（简体中文）" : i.state === "ZH" ? "进入游戏（繁体中文）" : "进入游戏（英文原版）";
+  $("launch").disabled = launching || i.busy || !i.valid || i.running;
+  if (!launching) {
+    $("launchText").innerHTML = "";
+    $("launchText").textContent = i.state === "ZHS" ? "进入游戏（简体中文）" : i.state === "ZH" ? "进入游戏（繁体中文）" : "进入游戏（英文原版）";
+  }
   $("open").disabled = !i.valid;
   if (!i.toolsOK) setLog(["❌ 找不到汉化工具（tools/ 与 lib/），请重新安装本软件。"]);
   if (i.version) $("ver").textContent = "v" + i.version;
@@ -1329,7 +1659,38 @@ async function act(method, confirmText, ...args) {
 $("zh").onclick = () => act("Svc.LocalizeLang", "", targetLang);
 $("en").onclick = () => act("Svc.Restore", info.mode === "steam" ? "确定用英文原版备份还原 Steam 游戏文件吗？" : "确定用英文原版副本覆盖当前的 Content.ggpk 吗？");
 $("v1").onclick = () => act("Svc.RestoreV1", "确定用上一版繁中覆盖当前的 Content.ggpk 吗？");
-$("refresh").onclick = async () => { await refresh(true); checkGame(true); };
+$("refresh").onclick = async () => {
+  const btn = $("refresh");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.classList.add("spinning");
+  const t0 = Date.now();
+  if (!polling) setLog(["正在重新检测游戏状态、版本与本地配置……"]);
+  try {
+    await refresh(true);
+    const [, g] = await Promise.all([
+      loadEnhance(),
+      checkGame(true),
+      !$("paneFilter").hidden ? loadFilters() : Promise.resolve(),
+      !$("paneCampaign").hidden ? refreshCampaignZone(false) : Promise.resolve(),
+    ]);
+    const wait = Math.max(0, 400 - (Date.now() - t0));
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    if (!polling) {
+      const langMap = { ZHS: "简体中文", ZH: "繁体中文", EN: "英文原版" };
+      const stLabel = info.valid ? (langMap[info.state] || "无法识别") : "未找到游戏目录";
+      const verLabel = g && g.local ? g.local : (g && g.err ? g.err : "");
+      const updLabel = g && g.newer ? `有可用更新 → ${g.server || g.serverVer || "新版本"}` : (g && g.local && !g.err ? "已是最新" : "");
+      const summary = [stLabel, verLabel, updLabel].filter(Boolean).join(" · ");
+      setLog([`✅ 检测完成：${summary}`]);
+    }
+  } catch (e) {
+    if (!polling) setLog(["❌ 重新检测失败：" + e.message]);
+  } finally {
+    btn.classList.remove("spinning");
+    btn.disabled = false;
+  }
+};
 $("open").onclick = () => mygo.call("Svc.OpenFolder");
 $("openBackup").onclick = () => mygo.call("Svc.OpenBackup").catch((e) => setLog(["⚠️ " + e.message]));
 $("choose").onclick = async () => {
@@ -1337,19 +1698,56 @@ $("choose").onclick = async () => {
   catch (e) { setLog(["❌ " + e.message]); }
 };
 
+let launching = false;
+function setLaunchBusy(on, label) {
+  launching = !!on;
+  const btn = $("launch"), txt = $("launchText");
+  btn.disabled = launching || info.busy || !info.valid || info.running;
+  if (launching) {
+    txt.innerHTML = "";
+    const sp = document.createElement("span");
+    sp.className = "spin";
+    sp.setAttribute("aria-hidden", "true");
+    btn.classList.add("loading");
+    txt.append(sp, " " + (label || "正在启动…"));
+    txt.style.display = "inline-flex";
+    txt.style.alignItems = "center";
+    txt.style.gap = "7px";
+  } else {
+    btn.classList.remove("loading");
+    txt.style.display = "";
+    txt.style.alignItems = "";
+    txt.style.gap = "";
+    txt.textContent = info.state === "ZHS" ? "进入游戏（简体中文）" : info.state === "ZH" ? "进入游戏（繁体中文）" : "进入游戏（英文原版）";
+  }
+}
+
 async function doLaunch() {
+  setLaunchBusy(true, "正在启动游戏…");
+  let launched = false;
   try {
     setLog([await mygo.call("Svc.Launch")]);
-    setTimeout(() => refresh(false), 3000);
+    launched = true;
+    setTimeout(() => { setLaunchBusy(false); refresh(false); }, 2500);
   } catch (e) {
     setLog(["❌ " + e.message]);
+  } finally {
+    if (!launched) setLaunchBusy(false);
   }
 }
 
 $("launch").onclick = async () => {
+  if (launching) return;
   if (info.state === "ZH" || info.state === "ZHS") {
-    const g = await checkGame(true);
-    if (g && g.newer) { showGupd(g, true); return; }
+    setLaunchBusy(true, "正在检查版本…");
+    if (!polling) setLog(["正在检查游戏版本……"]);
+    let g = null;
+    try { g = await checkGame(true); } catch {}
+    if (g && g.newer) {
+      setLaunchBusy(false);
+      showGupd(g, true);
+      return;
+    }
   }
   doLaunch();
 };
@@ -1545,7 +1943,17 @@ async function checkUpdate(manual) {
   }
   showUpd(u);
 }
-$("bUpd").onclick = () => checkUpdate(true);
+$("bUpd").onclick = async () => {
+  const btn = $("bUpd");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  if (!polling) setLog(["正在检查助手更新……"]);
+  try {
+    await checkUpdate(true);
+  } finally {
+    btn.disabled = false;
+  }
+};
 $("updGo").onclick = async () => {
   if (!upd) return;
   if (!upd.canSelfUpdate) {
@@ -1585,11 +1993,12 @@ window.__demo = (kind) => {
 
 const firstLoad = refresh(false).then(() => checkWatch());
 
-// ── 分页切换（控制台 / 过滤器）──
+// ── 分页切换（控制台 / 过滤器 / 剧情）──
 function switchTab(name) {
   for (const [t, b, p] of [
     ["main", "tabMain", "paneMain"],
     ["filter", "tabFilter", "paneFilter"],
+    ["campaign", "tabCampaign", "paneCampaign"],
   ]) {
     const on = t === name;
     $(b).classList.toggle("on", on);
@@ -1598,9 +2007,11 @@ function switchTab(name) {
   }
   if (name === "main") loadEnhance();
   if (name === "filter") loadFilters();
+  if (name === "campaign") openCampaignTab();
 }
 $("tabMain").onclick = () => switchTab("main");
 $("tabFilter").onclick = () => switchTab("filter");
+$("tabCampaign").onclick = () => switchTab("campaign");
 
 // ── 增强选项 & .ini 预设 ──
 let curOpts = { fontBold: false, questFont: "large", markMainQuests: true, glossary: false };
@@ -1742,6 +2153,24 @@ async function loadFilters() {
       const meta = document.createElement("span");
       meta.className = "filter-meta";
       meta.textContent = `${Math.max(1, Math.round(it.size / 1024))} KB` + (it.modTime ? ` · ${it.modTime}` : "");
+      const nodes = [nm, meta];
+      if (!/\[(?:简中|繁中)\]\.filter$/i.test(it.name)) {
+        const conv = document.createElement("button");
+        conv.type = "button";
+        conv.className = "btn xs";
+        conv.textContent = "转中文";
+        conv.onclick = async () => {
+          conv.disabled = true;
+          conv.textContent = "转换中…";
+          setLog([`正在根据当前游戏语言表适配过滤器：${it.name}……`]);
+          try {
+            setLog([await mygo.call("Svc.TranslateFilter", it.name)]);
+            await loadFilters();
+          } catch (e) { setLog(["❌ " + e.message]); }
+          finally { conv.disabled = false; conv.textContent = "转中文"; }
+        };
+        nodes.push(conv);
+      }
       const del = document.createElement("button");
       del.type = "button";
       del.className = "btn xs";
@@ -1754,7 +2183,8 @@ async function loadFilters() {
           loadFilters();
         } catch (e) { setLog(["❌ " + e.message]); }
       };
-      row.append(nm, meta, del);
+      nodes.push(del);
+      row.append(...nodes);
       listEl.appendChild(row);
     }
   } catch (e) {
@@ -1764,7 +2194,7 @@ async function loadFilters() {
 $("nsDownload").onclick = async () => {
   const tier = $("nsTier").value;
   $("nsDownload").disabled = true;
-  setLog([`正在下载 NeverSink PoE 2 过滤器（${tier}）……`]);
+  setLog([`正在下载并适配 NeverSink PoE 2 过滤器（${tier}）……`]);
   try {
     setLog([await mygo.call("Svc.DownloadNeverSink", tier)]);
     await loadFilters();
@@ -1778,6 +2208,249 @@ $("flImport").onclick = async () => {
   } catch (e) { setLog(["❌ " + e.message]); }
 };
 $("flOpen").onclick = () => mygo.call("Svc.OpenFiltersDir").catch((e) => setLog(["❌ " + e.message]));
+
+// ── 剧情助手（只读 Client.txt 区域追踪 + domistae/poe2-leveling MIT 路线）──
+let campData = null, campAct = 1, campZone = null, campLastKey = "";
+let campDone = new Set(), campPermOnly = false, campFollow = true, campTimer = null;
+try {
+  const savedDone = JSON.parse(localStorage.getItem("poe2zhCampDone") || "[]");
+  if (Array.isArray(savedDone)) campDone = new Set(savedDone);
+  campPermOnly = localStorage.getItem("poe2zhCampPerm") === "1";
+  const sf = localStorage.getItem("poe2zhCampFollow");
+  if (sf === "0") campFollow = false;
+} catch {}
+function saveCampState() {
+  try {
+    localStorage.setItem("poe2zhCampDone", JSON.stringify([...campDone]));
+    localStorage.setItem("poe2zhCampPerm", campPermOnly ? "1" : "0");
+    localStorage.setItem("poe2zhCampFollow", campFollow ? "1" : "0");
+  } catch {}
+}
+function zoneMatches(z, cur) {
+  if (!cur || !cur.found) return false;
+  if (cur.areaId && (z.id === cur.areaId || (Array.isArray(z.aliases) && z.aliases.includes(cur.areaId)))) return true;
+  if (cur.name && z.zh === cur.name) return true;
+  return false;
+}
+function findActForZone(cur) {
+  if (!campData || !cur || !cur.found) return null;
+  for (const a of campData.acts) {
+    for (const z of a.zones) {
+      if (zoneMatches(z, cur)) return { act: a.act, zone: z };
+    }
+  }
+  const m = /^G([1-6])_/.exec(cur.areaId || "");
+  if (m) return { act: Number(m[1]), zone: null };
+  return null;
+}
+function isPermStep(s) {
+  return Array.isArray(s.tags) && s.tags.some((tg) => tg.k === "perm" || tg.k === "asc" || tg.k === "choice" || tg.k === "craft");
+}
+function paintCampLoc() {
+  const dot = $("campDot"), txt = $("campLocText");
+  if (!campZone || !campZone.found) {
+    dot.classList.add("off");
+    txt.textContent = (campZone && campZone.error) ? campZone.error : "尚未检测到游戏区域记录";
+    return;
+  }
+  dot.classList.toggle("off", !campZone.running);
+  const hit = findActForZone(campZone);
+  const actTxt = hit ? `第 ${hit.act} 幕 · ` : "";
+  const nm = campZone.name || (hit && hit.zone ? hit.zone.zh : campZone.areaId);
+  const meta = [campZone.areaId, campZone.level ? `Lv.${campZone.level}` : ""].filter(Boolean).join(" · ");
+  txt.textContent = `当前：${actTxt}${nm}` + (meta ? ` (${meta})` : "") + (campZone.running ? "" : " · 上次记录");
+}
+function renderCampaign(scrollToCur) {
+  $("campPermBtn").classList.toggle("on", campPermOnly);
+  $("campFollowBtn").classList.toggle("on", campFollow);
+  if (!campData) return;
+
+  const tabs = $("campActs");
+  tabs.innerHTML = "";
+  for (const a of campData.acts) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = `${a.act} 幕`;
+    b.title = `${a.title}（${a.range}）`;
+    b.classList.toggle("on", a.act === campAct);
+    b.onclick = () => { campAct = a.act; renderCampaign(false); };
+    tabs.appendChild(b);
+  }
+
+  const actObj = campData.acts.find((a) => a.act === campAct) || campData.acts[0];
+  let total = 0, done = 0;
+  for (const z of actObj.zones) {
+    for (const s of z.steps) {
+      total++;
+      if (campDone.has(s.id)) done++;
+    }
+  }
+  $("campProg").textContent = `${actObj.range} · ${done}/${total}`;
+
+  const list = $("campList");
+  list.innerHTML = "";
+  let curEl = null;
+  for (const z of actObj.zones) {
+    const steps = campPermOnly ? z.steps.filter(isPermStep) : z.steps;
+    if (campPermOnly && steps.length === 0) continue;
+    const isCur = zoneMatches(z, campZone);
+    const card = document.createElement("div");
+    card.className = "camp-zone" + (isCur ? " cur" : "");
+    const head = document.createElement("div");
+    head.className = "camp-zhead";
+    const title = document.createElement("div");
+    title.className = "camp-ztitle";
+    const nm = document.createElement("span");
+    nm.textContent = z.zh;
+    title.appendChild(nm);
+    if (isCur) {
+      const p = document.createElement("span");
+      p.className = "camp-zpill cur";
+      p.textContent = "当前";
+      title.appendChild(p);
+    }
+    if (z.town) {
+      const p = document.createElement("span");
+      p.className = "camp-zpill";
+      p.textContent = "营地";
+      title.appendChild(p);
+    } else if (z.wp) {
+      const p = document.createElement("span");
+      p.className = "camp-zpill";
+      p.textContent = "传送点";
+      title.appendChild(p);
+    }
+    const meta = document.createElement("span");
+    meta.className = "camp-zmeta";
+    meta.textContent = `${z.id} · Lv.${z.lvl}`;
+    head.append(title, meta);
+    card.appendChild(head);
+
+    const sbox = document.createElement("div");
+    sbox.className = "camp-steps";
+    for (const s of steps) {
+      const row = document.createElement("div");
+      const checked = campDone.has(s.id);
+      row.className = "camp-step" + (checked ? " done" : "");
+      const chk = document.createElement("span");
+      chk.className = "camp-chk";
+      chk.textContent = checked ? "✓" : "";
+      const stxt = document.createElement("div");
+      stxt.className = "camp-stxt";
+      stxt.appendChild(document.createTextNode(s.text));
+      if (Array.isArray(s.tags) && s.tags.length) {
+        const tgWrap = document.createElement("span");
+        tgWrap.className = "camp-tags";
+        for (const tg of s.tags) {
+          const sp = document.createElement("span");
+          sp.className = "rtag " + (tg.k || "");
+          sp.textContent = tg.t;
+          tgWrap.appendChild(sp);
+        }
+        stxt.appendChild(tgWrap);
+      }
+      row.onclick = () => {
+        if (campDone.has(s.id)) campDone.delete(s.id);
+        else campDone.add(s.id);
+        saveCampState();
+        renderCampaign(false);
+      };
+      row.append(chk, stxt);
+      sbox.appendChild(row);
+    }
+    card.appendChild(sbox);
+    list.appendChild(card);
+    if (isCur) curEl = card;
+  }
+  if (!list.children.length) {
+    const empty = document.createElement("div");
+    empty.className = "filter-empty";
+    empty.textContent = "本幕没有匹配的永久奖励条目";
+    list.appendChild(empty);
+  }
+  if (scrollToCur && curEl) {
+    requestAnimationFrame(() => curEl.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }
+}
+async function refreshCampaignZone(forceLocate) {
+  if (DEMO) return;
+  try {
+    campZone = await mygo.call("Svc.GetCurrentZone");
+    paintCampLoc();
+    const key = campZone && campZone.found ? `${campZone.areaId}|${campZone.name}` : "";
+    const changed = key && key !== campLastKey;
+    if (changed) campLastKey = key;
+    if ((forceLocate || (campFollow && changed)) && campData) {
+      const hit = findActForZone(campZone);
+      if (hit) campAct = hit.act;
+      renderCampaign(true);
+    } else if (campData) {
+      renderCampaign(false);
+    }
+  } catch (e) {
+    $("campLocText").textContent = "读取当前区域失败：" + e.message;
+  }
+}
+async function openCampaignTab() {
+  if (DEMO) return;
+  try {
+    const on = await mygo.call("Svc.GetZoneNotify");
+    $("campNotifyBtn").classList.toggle("on", !!on);
+  } catch {}
+  if (!campData) {
+    try {
+      const raw = await mygo.call("Svc.GetCampaignData");
+      campData = JSON.parse(raw);
+    } catch (e) {
+      $("campList").innerHTML = "";
+      const err = document.createElement("div");
+      err.className = "filter-empty";
+      err.textContent = "加载剧情数据失败：" + e.message;
+      $("campList").appendChild(err);
+      return;
+    }
+  }
+  renderCampaign(false);
+  await refreshCampaignZone(true);
+  if (!campTimer) {
+    campTimer = setInterval(() => {
+      if (!$("paneCampaign").hidden && !window.__noPoll) refreshCampaignZone(false);
+    }, 3000);
+  }
+}
+$("campPermBtn").onclick = () => { campPermOnly = !campPermOnly; saveCampState(); renderCampaign(false); };
+$("campFollowBtn").onclick = () => {
+  campFollow = !campFollow;
+  saveCampState();
+  renderCampaign(false);
+  if (campFollow) refreshCampaignZone(true);
+};
+$("campLocate").onclick = () => refreshCampaignZone(true);
+$("campNotifyBtn").onclick = async () => {
+  if (DEMO) return;
+  const next = !$("campNotifyBtn").classList.contains("on");
+  try {
+    const saved = await mygo.call("Svc.SetZoneNotify", next);
+    $("campNotifyBtn").classList.toggle("on", !!saved);
+    setLog([saved ? "✅ 已开启进图通知：进入含永久/重要奖励的新地图时发送 macOS 静音横幅。" : "已关闭进图通知。"]);
+  } catch (e) { setLog(["❌ " + e.message]); }
+};
+$("campNotifyTest").onclick = async () => {
+  if (DEMO) return;
+  $("campNotifyTest").disabled = true;
+  try {
+    setLog([await mygo.call("Svc.TestZoneNotify")]);
+  } catch (e) { setLog(["❌ " + e.message]); }
+  finally { $("campNotifyTest").disabled = false; }
+};
+$("campReset").onclick = () => {
+  if (!campData) return;
+  const actObj = campData.acts.find((a) => a.act === campAct);
+  if (!actObj || !confirm(`确定清空「${actObj.title}」的勾选进度吗？`)) return;
+  for (const z of actObj.zones) for (const s of z.steps) campDone.delete(s.id);
+  saveCampState();
+  renderCampaign(false);
+};
 
 // ── 一键日志体检 ──
 $("runDiag").onclick = async () => {
