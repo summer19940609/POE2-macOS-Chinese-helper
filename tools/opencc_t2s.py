@@ -3,9 +3,13 @@
 import os
 import re
 import struct
+from array import array
 
 _OPENCC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "opencc")
 _CJK = re.compile(r"[\u3400-\u9fff]")
+# Negative pre-filter for UTF-32LE CJK codepoints 0x00003400..0x00009fff (bytes XX 34..9f 00 00).
+_CJK_U32_BYTES = re.compile(rb"[\x00-\xff][\x34-\x9f]\x00\x00")
+_ZERO_U32 = b"\x00\x00\x00\x00"
 
 
 def _u16_len(s):
@@ -61,34 +65,41 @@ class _Stage:
         self.phrases = phrases
         self.chars = chars
         self.max_len = max((len(k) for k in phrases), default=1)
-        self.first_chars = frozenset(k[0] for k in phrases)
+        by_first = {}
+        for k in phrases:
+            by_first.setdefault(k[0], set()).add(len(k))
+        self.lens_by_first = {ch: tuple(sorted(ls, reverse=True)) for ch, ls in by_first.items()}
+        self.first_chars = frozenset(self.lens_by_first)
         self.trans = str.maketrans(chars) if chars else None
 
     def convert(self, s):
-        if not self.phrases or self.first_chars.isdisjoint(s):
+        fc = self.first_chars
+        if not fc or fc.isdisjoint(s):
             return s.translate(self.trans) if self.trans else s
         out = []
+        append = out.append
         i = 0
         n = len(s)
-        ml = self.max_len
         ph = self.phrases
         ch_map = self.chars
-        fc = self.first_chars
+        lbf = self.lens_by_first
         while i < n:
             c = s[i]
-            if c in fc:
+            lens = lbf.get(c)
+            if lens is not None:
+                rem = n - i
                 hit = None
-                upper = min(ml, n - i)
-                for L in range(upper, 1, -1):
-                    sub = s[i:i + L]
-                    if sub in ph:
-                        hit = ph[sub]
-                        i += L
-                        break
+                for L in lens:
+                    if L <= rem:
+                        sub = s[i:i + L]
+                        if sub in ph:
+                            hit = ph[sub]
+                            i += L
+                            break
                 if hit is not None:
-                    out.append(hit)
+                    append(hit)
                     continue
-            out.append(ch_map.get(c, c))
+            append(ch_map.get(c, c))
             i += 1
         return "".join(out)
 
@@ -134,7 +145,8 @@ class OpenCCT2S:
         res = self._ts.convert(self._tw_rev.convert(text))
         if self.use_glossary and self._glossary is not None:
             res = self._glossary.convert(res)
-        if _u16_len(res) != _u16_len(text):
+        # All rules preserve exact UTF-16LE byte length; only re-encode when Python char count differs.
+        if len(res) != len(text) and _u16_len(res) != _u16_len(text):
             raise AssertionError("UTF-16LE length changed during T2S conversion")
         return res
 
@@ -176,44 +188,59 @@ def convert_dat_sc(data, is_datcl=False):
         else:
             body, tail = var, b""
         n4 = len(body) // 4
-        if n4 == 0:
+        if n4 == 0 or not _CJK_U32_BYTES.search(body):
             return data, 0
         # Split into runs of non-zero UTF-32LE uint32 units; keep every single-unit run untouched
         # because uint64 offsets/IDs in .datcl64 appear as [lo_u32, 0] (length 1).
-        arr = list(struct.unpack("<%dI" % n4, body))
+        arr = array("I")
+        arr.frombytes(body)
         idx = 0
-        changed = False
+        out_buf = None
+        memo = {}
         while idx < n4:
             if arr[idx] == 0:
                 idx += 1
                 continue
-            j = idx
-            has_cjk = False
-            valid_str = True
+            j = idx + 1
             while j < n4 and arr[j] != 0:
-                cp = arr[j]
-                if 0x3400 <= cp <= 0x9fff:
-                    has_cjk = True
-                elif not ((0x20 <= cp <= 0x10ffff or cp in (9, 10, 13)) and not (0xd800 <= cp <= 0xdfff)):
-                    valid_str = False
                 j += 1
             run_len = j - idx
-            if run_len >= 2 and has_cjk and valid_str:
-                if not (run_len == 2 and arr[idx + 1] < 0x20):
-                    seg = "".join(chr(cp) for cp in arr[idx:j])
-                    ns = conv.convert(seg)
-                    if len(ns) != run_len:
-                        raise AssertionError("UTF-32LE length changed during T2S conversion")
-                    if ns != seg:
-                        sc_cnt += sum(1 for a_, b_ in zip(seg, ns) if a_ != b_)
-                        arr[idx:j] = [ord(c) for c in ns]
-                        changed = True
+            if run_len >= 2 and not (run_len == 2 and arr[idx + 1] < 0x20):
+                b0, b1 = idx * 4, j * 4
+                raw_seg = body[b0:b1]
+                # Fast byte check before decoding UTF-32LE
+                if _CJK_U32_BYTES.search(raw_seg):
+                    valid_str = True
+                    has_cjk = False
+                    for cp in arr[idx:j]:
+                        if 0x3400 <= cp <= 0x9fff:
+                            has_cjk = True
+                        elif not ((0x20 <= cp <= 0x10ffff or cp in (9, 10, 13)) and not (0xd800 <= cp <= 0xdfff)):
+                            valid_str = False
+                            break
+                    if has_cjk and valid_str:
+                        ns = memo.get(raw_seg)
+                        if ns is None:
+                            seg = raw_seg.decode("utf-32le")
+                            conv_s = conv.convert(seg)
+                            if len(conv_s) != run_len:
+                                raise AssertionError("UTF-32LE length changed during T2S conversion")
+                            if conv_s != seg:
+                                ns = (conv_s.encode("utf-32le"), sum(1 for a_, b_ in zip(seg, conv_s) if a_ != b_))
+                            else:
+                                ns = (raw_seg, 0)
+                            memo[raw_seg] = ns
+                        nb_seg, diff_n = ns
+                        if diff_n:
+                            if out_buf is None:
+                                out_buf = bytearray(body)
+                            out_buf[b0:b1] = nb_seg
+                            sc_cnt += diff_n
             idx = j + 1
-        if not changed:
+        if out_buf is None:
             return data, 0
-        nb = struct.pack("<%dI" % n4, *arr)
-        assert len(nb) == len(body)
-        return head + nb + tail, sc_cnt
+        assert len(out_buf) == len(body)
+        return head + bytes(out_buf) + tail, sc_cnt
 
     # .datc64: UTF-16LE strings mixed with 8-byte uint64 pointers/row-IDs.
     rem = len(var) % 2
@@ -223,8 +250,12 @@ def convert_dat_sc(data, is_datcl=False):
         body, tail = var, b""
     segs = body.decode("utf-16le", "surrogatepass").split("\x00")
     n_segs = len(segs)
+    memo = {}
+    cjk_search = _CJK.search
+    conv_fn = conv.convert
+    changed = False
     for k, seg in enumerate(segs):
-        if not seg or not _CJK.search(seg):
+        if not seg or not cjk_search(seg):
             continue
         if not all((c >= " " or c in "\n\r\t") and not ("\ud800" <= c <= "\udfff") for c in seg):
             continue
@@ -243,12 +274,21 @@ def convert_dat_sc(data, is_datcl=False):
             continue
         if len(seg) == 2 and ord(seg[1]) < 0x20:
             continue
-        ns = conv.convert(seg)
-        if _u16_len(ns) != _u16_len(seg):
-            raise AssertionError("UTF-16LE length changed during T2S conversion")
-        if ns != seg:
-            sc_cnt += sum(1 for a_, b_ in zip(seg, ns) if a_ != b_)
+        hit = memo.get(seg)
+        if hit is None:
+            ns = conv_fn(seg)
+            if len(ns) != len(seg) and _u16_len(ns) != _u16_len(seg):
+                raise AssertionError("UTF-16LE length changed during T2S conversion")
+            diff_n = sum(1 for a_, b_ in zip(seg, ns) if a_ != b_) if ns != seg else 0
+            hit = (ns, diff_n)
+            memo[seg] = hit
+        ns, diff_n = hit
+        if diff_n:
+            sc_cnt += diff_n
             segs[k] = ns
+            changed = True
+    if not changed:
+        return data, 0
     nb = "\x00".join(segs).encode("utf-16le", "surrogatepass")
     assert len(nb) == len(body)
     return head + nb + tail, sc_cnt

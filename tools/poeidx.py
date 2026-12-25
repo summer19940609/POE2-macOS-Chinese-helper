@@ -120,22 +120,25 @@ def open_archive(path, overlay=None):
     return GGPK(path)
 
 
-def parse_index(d):
+def parse_index_parts(d, need_paths=True):
     p = 0
-    def u32():
-        nonlocal p
-        v = struct.unpack_from("<I", d, p)[0]; p += 4; return v
-    bundles = []
-    for _ in range(u32()):
-        nl = u32(); name = d[p:p + nl].decode("utf-8", "replace"); p += nl
-        bundles.append((name, u32()))
-    files = {}
-    for _ in range(u32()):
-        h, bi, off, sz = struct.unpack_from("<QIII", d, p); p += 20
-        files[h] = (bi, off, sz)
-    reps = []
-    for _ in range(u32()):
-        reps.append(struct.unpack_from("<QIII", d, p)); p += 20
+    nb = struct.unpack_from("<I", d, p)[0]; p += 4
+    bundles = [None] * nb
+    for i in range(nb):
+        nl = struct.unpack_from("<I", d, p)[0]; p += 4
+        name = d[p:p + nl].decode("utf-8", "replace"); p += nl
+        bundles[i] = (name, struct.unpack_from("<I", d, p)[0]); p += 4
+    nf = struct.unpack_from("<I", d, p)[0]; p += 4
+    fstart = p
+    fend = fstart + nf * 20
+    files = {h: (bi, off, sz) for h, bi, off, sz in struct.iter_unpack("<QIII", memoryview(d)[fstart:fend])}
+    p = fend
+    reps_start = p
+    if not need_paths:
+        return bundles, files, [], reps_start
+    nr = struct.unpack_from("<I", d, p)[0]; p += 4
+    reps = list(struct.iter_unpack("<QIII", memoryview(d)[p:p + nr * 20]))
+    p += nr * 20
     rep_data = decompress_bundle(d[p:])
     paths = []
     for h, off, sz, rsz in reps:
@@ -153,6 +156,43 @@ def parse_index(d):
             if cmd - 1 < len(temp):
                 s = temp[cmd - 1] + s
             (temp if base else paths).append(s)
+    return bundles, files, paths, reps_start
+
+
+def scan_index_paths(d, need_substrs=None):
+    """Parse bundles & files via iter_unpack, and decode only rep segments matching need_substrs
+    (case-insensitive ASCII bytes), avoiding decoding all 5M+ path strings (~3s faster)."""
+    bundles, files, _, reps_start = parse_index_parts(d, need_paths=False)
+    nr = struct.unpack_from("<I", d, reps_start)[0]
+    rp = reps_start + 4
+    reps = list(struct.iter_unpack("<QIII", memoryview(d)[rp:rp + nr * 20]))
+    rep_data = decompress_bundle(d[rp + nr * 20:])
+    subs = tuple(s.lower() for s in need_substrs) if need_substrs else None
+    paths = []
+    for h, off, sz, rsz in reps:
+        seg = rep_data[off:off + sz]
+        if subs is not None:
+            sl = seg.lower()
+            if not any(k in sl for k in subs):
+                continue
+        q = 0; base = False; temp = []
+        while q + 4 <= len(seg):
+            cmd = struct.unpack_from("<I", seg, q)[0]; q += 4
+            if cmd == 0:
+                base = not base
+                if base:
+                    temp = []
+                continue
+            e = seg.index(b"\0", q)
+            s = seg[q:e].decode("utf-8", "replace"); q = e + 1
+            if cmd - 1 < len(temp):
+                s = temp[cmd - 1] + s
+            (temp if base else paths).append(s)
+    return bundles, files, paths, reps_start
+
+
+def parse_index(d, need_paths=True):
+    bundles, files, paths, _ = parse_index_parts(d, need_paths=need_paths)
     return bundles, files, paths
 
 

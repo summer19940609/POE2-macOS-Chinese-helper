@@ -1,5 +1,6 @@
 # Read-only verification of a patched ggpk or Steam staging directory against the untouched backup.
 import sys, os, struct, re, random, hashlib, json
+from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poeidx, poeget
 
@@ -36,22 +37,92 @@ if SC_MODE:
         opencc_t2s.set_glossary(True)
 
 STEAM_MODE = False
+def _fast_store(target, overlay=None, need_paths=True, need_substrs=None):
+    st = object.__new__(poeget.Store)
+    st.g = poeidx.open_archive(target, overlay=overlay)
+    raw = st.g.read_file("Bundles2/_.index.bin")
+    idx = poeidx.decompress_bundle(raw)
+    if need_substrs is not None:
+        st.bundles, st.files, st.paths, reps_start = poeidx.scan_index_paths(idx, need_substrs)
+    else:
+        st.bundles, st.files, st.paths, reps_start = poeidx.parse_index_parts(idx, need_paths=need_paths)
+    p_ = 4
+    nb_ = struct.unpack_from("<I", idx, 0)[0]
+    for _ in range(nb_):
+        nl_ = struct.unpack_from("<I", idx, p_)[0]
+        p_ += 4 + nl_ + 4
+    nf_ = struct.unpack_from("<I", idx, p_)[0]
+    p_ += 4
+    st._files_raw = bytes(idx[p_:p_ + nf_ * 20]) if need_substrs is not None else None
+    st._reps_bytes = idx[reps_start:]
+    from collections import OrderedDict
+    st.cache = OrderedDict()
+    st._cache_bytes = 0
+    st._max_cache_bytes = 512 * 1024 * 1024
+    return st
+
+def _extract_many(st_obj, req_paths):
+    """Steam mode: sequential compressed reads + 4-core parallel decompression without caching 3.4 GB."""
+    out = {}
+    if not STEAM_MODE:
+        for p_ in sorted(set(req_paths), key=st_obj.bundle_index):
+            out[p_] = st_obj.get(p_)
+        return out
+    by_bundle = {}
+    for p_ in set(req_paths):
+        h_ = poeget.murmur64a(p_.lower().encode())
+        ent = st_obj.files.get(h_)
+        if ent is None:
+            out[p_] = None
+            continue
+        bi, off, sz = ent
+        bname = st_obj.bundles[bi][0]
+        by_bundle.setdefault(bname, []).append((p_, off, sz))
+    jobs = []
+    for bname in sorted(by_bundle):
+        rel = "Bundles2/" + bname + ".bundle.bin"
+        if st_obj.g.find(rel) is None:
+            for p_, _, _ in by_bundle[bname]:
+                out[p_] = None
+            continue
+        jobs.append((st_obj.g.read_file(rel), by_bundle[bname]))
+    def _unpack(job):
+        raw, items = job
+        buf = poeidx.decompress_bundle(raw)
+        return [(p_, buf[off:off + sz]) for p_, off, sz in items]
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for res in ex.map(_unpack, jobs):
+            for p_, data in res:
+                out[p_] = data
+    return out
+
 if len(_args) >= 3 and _args[0] == "--steam":
     STEAM_MODE = True
     GAME_DIR = _args[1]
     STAGING = _args[2]
     BAK = _args[3] if len(_args) >= 4 and _args[3] else None
-    new = poeget.Store(GAME_DIR, overlay=STAGING)
-    old = poeget.Store(GAME_DIR, overlay=BAK)
+    new = _fast_store(GAME_DIR, overlay=STAGING, need_paths=False)
+    old = _fast_store(GAME_DIR, overlay=BAK, need_substrs=(b"traditional chinese",))
+    paths_same = (new._reps_bytes == old._reps_bytes)
+    new.paths = old.paths if paths_same else poeidx.scan_index_paths(poeidx.decompress_bundle(new.g.read_file("Bundles2/_.index.bin")), (b"traditional chinese",))[2]
+    new._reps_bytes = old._reps_bytes = None
+    _staged_files = set()
+    _mpath = os.path.join(STAGING, "manifest.json")
+    if os.path.isfile(_mpath):
+        _staged_files = set(json.load(open(_mpath, "r", encoding="utf-8")).get("files", []))
 else:
     PT, BAK = _args[0], _args[1]
-    new, old = poeget.Store(PT), poeget.Store(BAK)
+    new = _fast_store(PT, need_paths=False)
+    old = _fast_store(BAK, need_paths=True)
+    paths_same = (new._reps_bytes == old._reps_bytes)
+    new.paths = old.paths if paths_same else poeidx.parse_index(poeidx.decompress_bundle(new.g.read_file("Bundles2/_.index.bin")), need_paths=True)[2]
+    new._reps_bytes = old._reps_bytes = None
 ok = True
 def check(cond, msg):
     global ok
     print(("PASS " if cond else "FAIL ") + msg, flush=True); ok &= bool(cond)
 
-check(new.paths == old.paths, "path list identical (%d paths)" % len(new.paths))
+check(paths_same, "path directory byte-identical (%d TW/match paths decoded)" % len(old.paths) if STEAM_MODE else "path list identical (%d paths)" % len(old.paths))
 check(len(new.files) == len(old.files), "file count identical (%d)" % len(new.files))
 
 TW = "data/balance/traditional chinese/"
@@ -67,16 +138,29 @@ def _expected_table(raw, is_datcl=False):
     return nb
 
 bad = []; bad_tw = []; bad_ptr = []; ndiff = 0; mq_ok = True; mq_counts = []
-# Single bundle-sorted pass over TW tables avoids repeated Kraken decompression of the same bundles
+# Extract TW + EN table slices in one sequential-read + parallel-decompress pass (avoids 3.4 GB cache)
 tw_sorted = sorted(tw, key=old.bundle_index)
-CHUNK = 4096
+_old_tw = _extract_many(old, tw_sorted)
+_need_new_tw = []
+if STEAM_MODE:
+    for p_ in tw_sorted:
+        h_ = poeget.murmur64a(p_.lower().encode())
+        oe, ne = old.files.get(h_), new.files.get(h_)
+        if oe is None or oe != ne:
+            _need_new_tw.append(p_)
+        elif ("Bundles2/" + new.bundles[ne[0]][0] + ".bundle.bin") in _staged_files:
+            _need_new_tw.append(p_)
+else:
+    _need_new_tw = list(tw_sorted)
+_new_tw_en = _extract_many(new, _need_new_tw + ["data/balance/" + p[len(TW):] for p in tw_sorted])
+CHUNK = 256
 for p in tw_sorted:
     is_datcl = p.lower().endswith(".datcl64")
     en_path = "data/balance/" + p[len(TW):]
-    orig_tw = old.get(p)
-    if new.get(p) != orig_tw:
+    orig_tw = _old_tw.get(p)
+    if p in _new_tw_en and _new_tw_en.get(p) != orig_tw:
         bad_tw.append(p)
-    a, c = _expected_table(orig_tw, is_datcl=is_datcl), new.get(en_path)
+    a, c = _expected_table(orig_tw, is_datcl=is_datcl), _new_tw_en.get(en_path)
     # In SC mode, quest.datc64/datcl64 intentionally appends "★★"-prefixed titles for type=0 main quests
     if SC_MODE and MARK_MAIN_QUESTS and en_path.lower() in ("data/balance/quest.datc64", "data/balance/quest.datcl64"):
         mi = a.find(b"\xbb" * 8)
@@ -220,36 +304,58 @@ check(re.search(r"[一-鿿]", seg.split('\tlang "')[0]) is not None, "csd defaul
 check(t.count("\tlang \"") == old.get("data/statdescriptions/gem_stat_descriptions.csd").decode("utf-16le").count("\tlang \""), "csd other language sections preserved")
 
 # random sample of untouched files must be byte-identical
-patched_set = set()
-for p in old.paths:
-    pl = p.lower()
-    if pl.startswith("data/balance/") and pl.count("/") == 2 and ("data/balance/traditional chinese/" + pl.split("/")[-1]) in {q.lower() for q in tw[:0]}:
-        pass
+del _old_tw, _new_tw_en
 random.seed(1)
-candidates = [p for p in random.sample(old.paths, 4000) if not p.lower().startswith(("data/", "metadata/ui/uisettings.xml"))]
 by_bundle = {}
 skipped = 0
-for p in candidates:
-    bi = old.bundle_index(p)
-    if bi < 0:
-        skipped += 1; continue
-    name = old.bundles[bi][0]
-    if old.g.find("Bundles2/" + name + ".bundle.bin") is None:
-        skipped += 1; continue
-    by_bundle.setdefault(bi, []).append(p)
-# Cap unique decompressed bundles to 12 (preferring bundles with more sampled hits)
-diff, compared = [], []
-chosen_bundles = sorted(by_bundle.keys(), key=lambda bi: -len(by_bundle[bi]))[:12]
-chosen_bundles.sort()
-for bi in chosen_bundles:
-    for p in by_bundle[bi]:
-        a = old.get(p)
-        if a is None:
+if STEAM_MODE and old._files_raw is not None:
+    _nf = len(old._files_raw) // 20
+    for idx_i in random.sample(range(_nf), min(4000, _nf)):
+        h, bi, off, sz = struct.unpack_from("<QIII", old._files_raw, idx_i * 20)
+        if new.files.get(h) != (bi, off, sz):
+            continue
+        name = old.bundles[bi][0]
+        if ("Bundles2/" + name + ".bundle.bin") in _staged_files:
+            continue
+        if old.g.find("Bundles2/" + name + ".bundle.bin") is None:
             skipped += 1; continue
-        c = new.get(p)
-        if a != c:
-            diff.append(p)
-        compared.append(p)
+        by_bundle.setdefault(bi, []).append((h, off, sz))
+    old._files_raw = None
+    diff, compared = [], []
+    chosen_bundles = sorted(by_bundle.keys(), key=lambda bi: -len(by_bundle[bi]))[:12]
+    chosen_bundles.sort()
+    for bi in chosen_bundles:
+        bname = old.bundles[bi][0]
+        rel = "Bundles2/" + bname + ".bundle.bin"
+        ob = poeidx.decompress_bundle(old.g.read_file(rel))
+        nb = poeidx.decompress_bundle(new.g.read_file(rel))
+        for h, off, sz in by_bundle[bi]:
+            if ob[off:off + sz] != nb[off:off + sz]:
+                diff.append(hex(h))
+            compared.append(h)
+else:
+    candidates = [p for p in random.sample(old.paths, 4000) if not p.lower().startswith(("data/", "metadata/ui/uisettings.xml"))]
+    for p in candidates:
+        bi = old.bundle_index(p)
+        if bi < 0:
+            skipped += 1; continue
+        name = old.bundles[bi][0]
+        if old.g.find("Bundles2/" + name + ".bundle.bin") is None:
+            skipped += 1; continue
+        by_bundle.setdefault(bi, []).append(p)
+    # Cap unique decompressed bundles to 12 (preferring bundles with more sampled hits)
+    diff, compared = [], []
+    chosen_bundles = sorted(by_bundle.keys(), key=lambda bi: -len(by_bundle[bi]))[:12]
+    chosen_bundles.sort()
+    for bi in chosen_bundles:
+        for p in by_bundle[bi]:
+            a = old.get(p)
+            if a is None:
+                skipped += 1; continue
+            c = new.get(p)
+            if a != c:
+                diff.append(p)
+            compared.append(p)
 check(not diff and len(compared) >= 10, "%d random untouched files across %d bundles byte-identical to backup (%d skipped: bundle not stored locally)" % (len(compared), len(chosen_bundles), skipped))
 
 if STEAM_MODE:

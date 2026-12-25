@@ -1,6 +1,7 @@
 # Traditional / Simplified Chinese patch for PoE2 Mac Content.ggpk (GGPK v4) and Steam Bundles2/.
 # SAFETY: only writes to a path ending in ".patchtest". Refuses anything else.
 import sys, os, struct, re, hashlib, time, json
+from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import poeidx, poeget
 
@@ -64,28 +65,81 @@ t0 = time.time()
 def log(*a): print("[%5.1fs]" % (time.time() - t0), *a, flush=True)
 
 # ---------------- read phase (rb) ----------------
-st = poeget.Store(GAME_DIR, overlay=SOURCE_OVERLAY) if STEAM_MODE else poeget.Store(TARGET)
-paths = st.paths
-idx_raw = st.g.read_file("Bundles2/_.index.bin")
+_arc = poeidx.open_archive(GAME_DIR, overlay=SOURCE_OVERLAY) if STEAM_MODE else poeidx.open_archive(TARGET)
+idx_raw = _arc.read_file("Bundles2/_.index.bin")
 idx = bytearray(poeidx.decompress_bundle(idx_raw))
+if STEAM_MODE:
+    _bundles, _files, paths, _reps_start = poeidx.scan_index_paths(
+        idx, (b"traditional chinese", b"statdescriptions/")
+    )
+    st = object.__new__(poeget.Store)
+    st.g = _arc
+    st.bundles = _bundles
+    st.files = _files
+    st.paths = paths
+    from collections import OrderedDict
+    st.cache = OrderedDict()
+    st._cache_bytes = 0
+    st._max_cache_bytes = 512 * 1024 * 1024
+else:
+    st = poeget.Store(TARGET)
+    paths = st.paths
 log("index", len(idx), "bytes")
+
+def _extract_many(req_paths):
+    """Steam mode: read compressed bundles sequentially (no USB exFAT seek thrash),
+    then decompress & extract ONLY requested slices in parallel (avoids holding 3.4 GB raw)."""
+    out = {}
+    if not STEAM_MODE:
+        for p_ in sorted(set(req_paths), key=st.bundle_index):
+            out[p_] = st.get(p_)
+        return out
+    by_bundle = {}
+    for p_ in set(req_paths):
+        h_ = poeget.murmur64a(p_.lower().encode())
+        ent = st.files.get(h_)
+        if ent is None:
+            out[p_] = None
+            continue
+        bi, off, sz = ent
+        bname = st.bundles[bi][0]
+        by_bundle.setdefault(bname, []).append((p_, off, sz))
+    jobs = []
+    for bname in sorted(by_bundle):
+        rel = "Bundles2/" + bname + ".bundle.bin"
+        if st.g.find(rel) is None:
+            for p_, _, _ in by_bundle[bname]:
+                out[p_] = None
+            continue
+        raw = st.g.read_file(rel)
+        jobs.append((raw, by_bundle[bname]))
+    def _unpack_job(job):
+        raw, items = job
+        buf = poeidx.decompress_bundle(raw)
+        return [(p_, buf[off:off + sz]) for p_, off, sz in items]
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for res in ex.map(_unpack_job, jobs):
+            for p_, data in res:
+                out[p_] = data
+    return out
 
 patched = {}  # english path -> new bytes
 
-# 1. tables (two bundle-sorted passes so each compressed bundle is decompressed at most once)
+# 1. tables (extract EN+TW slices in one sequential-read + parallel-decompress pass)
 tw_tables = [(p, "data/balance/" + p[len(TW):]) for p in paths if p.lower().startswith(TW)]
+_tbl_bytes = _extract_many([p for pair in tw_tables for p in pair])
 en_shape = {}
-for twp, enp in sorted(tw_tables, key=lambda x: st.bundle_index(x[1])):
-    a = st.get(enp)
+for twp, enp in tw_tables:
+    a = _tbl_bytes.get(enp)
     if a is None:
         en_shape[enp] = None
         continue
     ra = struct.unpack_from("<I", a)[0]
     wa = (a.find(b"\xbb" * 8) - 4) // max(ra, 1)
     en_shape[enp] = (ra, wa)
-for twp, enp in sorted(tw_tables, key=lambda x: st.bundle_index(x[0])):
+for twp, enp in tw_tables:
     sh = en_shape.get(enp)
-    b = st.get(twp)
+    b = _tbl_bytes.get(twp)
     if sh is None or b is None:
         log("SKIP table (not stored locally):", enp); continue
     ra, wa = sh
@@ -95,6 +149,7 @@ for twp, enp in sorted(tw_tables, key=lambda x: st.bundle_index(x[0])):
         # after a game update the translation of a table may lag behind: keep English for it, never break it
         log("SKIP table (shape differs en=%d/%d tw=%d/%d):" % (ra, wa, rb, wb), enp); continue
     patched[enp] = b
+del _tbl_bytes
 log("tables:", len(patched))
 
 # 2. uisettings fonts
@@ -199,14 +254,18 @@ csd_paths = sorted(
     (p for p in paths if p.lower().startswith("data/statdescriptions/") and p.lower().endswith(".csd")),
     key=st.bundle_index,
 )
+_csd_bytes = _extract_many(csd_paths)
 for p in csd_paths:
-    raw = st.get(p)
+    raw = _csd_bytes.get(p)
+    if raw is None:
+        continue
     t = raw.decode("utf-16le")
     if 'lang "Traditional Chinese"' not in t:
         continue
     nt, sw = patch_csd(t)
     if sw:
         patched[p] = nt.encode("utf-16le"); tot_sw += sw
+del _csd_bytes
 log("csd files:", sum(1 for p in patched if p.endswith(".csd")), "blocks swapped:", tot_sw)
 log("total patched files:", len(patched), "bytes: %.1f MB" % (sum(map(len, patched.values())) / 1e6))
 
@@ -215,6 +274,7 @@ log("total patched files:", len(patched), "bytes: %.1f MB" % (sum(map(len, patch
 #    follows an ASCII char for its half-width form. 1 UTF-16 unit -> 1 unit, so lengths never change.
 PUNCT = {"）": ")", "（": "(", "，": ",", "。": ".", "、": ",", "．": ".", "？": "?", "！": "!", "：": ":",
          "；": ";", "－": "-", "「": "“", "」": "”", "《": "«", "》": "»", "　": " "}
+PUNCT_RE = re.compile("[" + "".join(re.escape(k) for k in PUNCT) + "]")
 CJK = re.compile(r"[㐀-鿿]")
 
 def shown_prev(s, i):
@@ -239,12 +299,15 @@ PAIRS = {"（": "）", "「": "」", "《": "》"}
 CLOSE_OF = {v: k for k, v in PAIRS.items()}
 
 def fix_text(s):
+    if not PUNCT_RE.search(s):
+        return s, 0
     out = list(s); n = 0
     for i in range(1, len(out)):
-        if s[i] in PUNCT and out[i] == s[i]:
+        c = s[i]
+        if c in PUNCT and out[i] == c:
             p = shown_prev(s, i)
             if p and "!" <= p <= "~":
-                out[i] = PUNCT[s[i]]; n += 1
+                out[i] = PUNCT[c]; n += 1
     # keep bracket pairs matching: if one side was swapped to half-width, swap its partner too
     stack = {k: [] for k in PAIRS}
     for i, c in enumerate(s):
@@ -254,6 +317,8 @@ def fix_text(s):
             j = stack[CLOSE_OF[c]].pop()
             if (out[i] != s[i]) != (out[j] != s[j]):
                 out[i] = PUNCT[s[i]]; out[j] = PUNCT[s[j]]; n += 1
+    if not n:
+        return s, 0
     return "".join(out), n
 
 def fix_dat(b, is_datcl=False, convert_sc=False):
@@ -380,20 +445,22 @@ if SC_MODE:
 log("punctuation swapped after ASCII:", tot_p)
 
 # ---------------- build new host bundle ----------------
-# locate positions in index
+# locate positions in index (only capture file_pos for the patched hashes instead of building a 4.9M dict)
 p = 0
-def u32():
-    global p
-    v = struct.unpack_from("<I", idx, p)[0]; p += 4; return v
+nb = struct.unpack_from("<I", idx, p)[0]; p += 4
 bundle_pos = {}
-nb = u32()
 for bi in range(nb):
-    nl = u32(); name = bytes(idx[p:p + nl]).decode("utf-8", "replace"); p += nl
+    nl = struct.unpack_from("<I", idx, p)[0]; p += 4
+    name = bytes(idx[p:p + nl]).decode("utf-8", "replace"); p += nl
     bundle_pos[name] = (bi, p); p += 4
-nf = u32()
+nf = struct.unpack_from("<I", idx, p)[0]; p += 4
+patched_hashes = {poeget.murmur64a(path.lower().encode()): path for path in patched}
 file_pos = {}
-for _ in range(nf):
-    h = struct.unpack_from("<Q", idx, p)[0]; file_pos[h] = p; p += 20
+fstart = p
+fend = fstart + nf * 20
+for pos_rel, (h, _, _, _) in enumerate(struct.iter_unpack("<QIII", memoryview(idx)[fstart:fend])):
+    if h in patched_hashes:
+        file_pos[h] = fstart + pos_rel * 20
 
 if HOST_BUNDLE not in bundle_pos or st.g.find("Bundles2/" + HOST_BUNDLE + ".bundle.bin") is None:
     # pick the smallest locally stored bundle that already holds one of the files we patch

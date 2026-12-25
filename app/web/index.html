@@ -114,7 +114,7 @@
     height: 100%;
     min-height: 0;
     margin: 0 auto;
-    padding: 12px 16px 24px;
+    padding: 12px 16px 0;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -234,6 +234,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
+  }
+  .state-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex-wrap: wrap;
   }
   .seg {
     display: inline-flex;
@@ -592,9 +599,8 @@
 
   .foot {
     flex: none;
-    margin-top: 2px;
-    margin-bottom: 4px;
-    padding-bottom: 4px;
+    margin: 0;
+    padding: 0 0 16px;
     text-align: center;
     font-size: 11.5px;
     line-height: 1.5;
@@ -731,23 +737,25 @@
     flex-direction: column;
     gap: 9px;
     min-width: 0;
+    min-height: 0;
   }
+  #paneMain:not([hidden]) { flex: 1 0 auto; min-height: 0; }
+  #paneMain .dash { flex: 1; min-height: 0; }
   #logDock {
     display: flex;
     flex-direction: column;
-    flex: 1;
-    min-height: 0;
+    flex: 1 1 0;
+    min-height: 140px;
   }
   #logDock:empty { display: none; }
-  #dashLeftCol .log-card {
-    flex: 1;
-    min-height: 150px;
-    margin-bottom: 6px;
-  }
+  #dashLeftCol .log-card,
   #logDock .log-card {
-    margin-bottom: 6px;
+    flex: 1 1 0px;
+    height: 0;
+    min-height: 140px;
   }
   .card.fill { flex: 1; display: flex; flex-direction: column; }
+  .card.fill > .panel-sec:last-child:not(:first-child) { margin-top: auto; }
   .status-body { padding: 12px 14px 10px; }
   .status-top { margin-bottom: 6px; min-height: 22px; }
   .dir-strip { padding: 7px 14px; gap: 8px; }
@@ -831,10 +839,11 @@
   .sw input:disabled + span { opacity: .45; cursor: not-allowed; }
   .preset-row {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    gap: 7px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
     margin-top: 7px;
   }
+  .preset-row .btn { padding: 0 6px; }
   .preset-row .btn.selected {
     background: var(--accent-soft);
     border-color: var(--accent);
@@ -1208,15 +1217,14 @@
       <div class="col" id="dashLeftCol">
         <section class="card">
           <div class="status-body">
-            <div class="status-top">
-              <span class="eyebrow">当前语言</span>
-              <div class="pills">
-                <span class="pill" id="modePill" style="display:none"></span>
-                <span class="pill run" id="running" style="display:none">运行中</span>
-              </div>
-            </div>
             <div class="state-line">
-              <div class="state-badge" id="state"><span class="state-dot"></span><span id="stateText">识别中…</span></div>
+              <div class="state-main">
+                <div class="state-badge" id="state"><span class="state-dot"></span><span id="stateText">识别中…</span></div>
+                <div class="pills">
+                  <span class="pill" id="modePill" style="display:none"></span>
+                  <span class="pill run" id="running" style="display:none">运行中</span>
+                </div>
+              </div>
               <div class="seg" role="group" aria-label="目标汉化语言">
                 <button type="button" id="langZH" class="on">繁中</button>
                 <button type="button" id="langZHS">简中</button>
@@ -1271,16 +1279,6 @@
               <button type="button" class="btn xs" id="preFps60" aria-pressed="false">保 60 帧 (1080p)</button>
               <button type="button" class="btn xs" id="pre2k" aria-pressed="false">清晰 2K</button>
               <button type="button" class="btn xs" id="preRestore" aria-pressed="false">恢复备份</button>
-            </div>
-          </div>
-          <div class="panel-sec">
-            <div class="link-row">
-              <span class="dir-label">常用</span>
-              <button type="button" class="btn xs" id="qlTrade">官方市集</button>
-              <button type="button" class="btn xs" id="qlDb">PoE2DB</button>
-              <button type="button" class="btn xs" id="qlFb">FilterBlade</button>
-              <button type="button" class="btn xs" id="qlMaxroll">Maxroll</button>
-              <button type="button" class="btn xs" id="openPrefs">Preferences</button>
             </div>
           </div>
         </section>
@@ -1381,6 +1379,16 @@
                 <div class="opt-label">三重缓冲<span class="opt-sub">推荐开启（默认）· 防卡顿</span></div>
                 <label class="sw"><input type="checkbox" id="iniTripleBuf"><span></span></label>
               </div>
+            </div>
+          </div>
+          <div class="panel-sec">
+            <div class="link-row">
+              <span class="dir-label">常用</span>
+              <button type="button" class="btn xs" id="qlTrade">官方市集</button>
+              <button type="button" class="btn xs" id="qlDb">PoE2DB</button>
+              <button type="button" class="btn xs" id="qlFb">FilterBlade</button>
+              <button type="button" class="btn xs" id="qlMaxroll">Maxroll</button>
+              <button type="button" class="btn xs" id="openPrefs">Preferences</button>
             </div>
           </div>
         </section>
@@ -1846,7 +1854,7 @@ function paintGame(g) {
   }
   const main = document.createElement("span");
   main.className = "gamever-main";
-  const isSteam = info.mode === "steam";
+  const isSteam = (g.mode || info.mode) === "steam";
   if (g.newer) {
     const target = g.server || (g.serverVer ? `官方 ${g.serverVer}` : "新版本");
     main.textContent = `有可用更新：本机 ${g.local || "未知"} → ${target}（点击查看）`;
@@ -1855,12 +1863,13 @@ function paintGame(g) {
     if (g.local) parts.push(`Steam ${g.local}`);
     if (g.serverVer) parts.push(`官方 ${g.serverVer}`);
     else if (g.err) parts.push(g.err);
-    if (g.local && !g.err) parts.push("已是最新");
+    else if (g.cached) parts.push("查询官方版本中…");
+    if (g.local && !g.err && (!g.cached || g.serverVer)) parts.push("已是最新");
     main.textContent = parts.join(" · ");
   } else if (g.server && g.local) {
     main.textContent = `游戏版本 ${g.local} · 已是最新`;
   } else {
-    main.textContent = `游戏版本 ${g.local || "未知"}` + (g.err ? ` · ${g.err}` : g.server ? ` · 最新 ${g.server}` : "");
+    main.textContent = `游戏版本 ${g.local || "未知"}` + (g.err ? ` · ${g.err}` : g.cached ? " · 查询官方版本中…" : g.server ? ` · 最新 ${g.server}` : "");
   }
   el.appendChild(main);
 
@@ -2601,9 +2610,12 @@ $("runDiag").onclick = async () => {
 
 if (!DEMO) {
   setTimeout(() => checkUpdate(false), 1500);
+  // 首帧瞬时显示本地版本与缓存的官方版本，后台并行拉取最新结果，不阻塞状态识别
+  mygo.call("Svc.GameVersionCached").then((g) => { if (g && !gv && (g.local || g.serverVer)) paintGame(g); }).catch(() => {});
+  const initGameVer = mygo.call("Svc.GameVersion", false).then((g) => { if (g && (g.local || g.serverVer || g.err)) paintGame(g); return g; }).catch(() => null);
   firstLoad.then(async () => {
     loadEnhance();
-    const g = await checkGame(true);
+    const g = await initGameVer;
     if (g && g.newer && (info.state === "ZH" || info.state === "ZHS")) {
       const wait = () => ($("help").open || $("upd").open) ? setTimeout(wait, 800) : showGupd(g, false);
       wait();

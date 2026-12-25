@@ -76,6 +76,8 @@ type Svc struct {
 	lockf      *os.File // 游戏目录下的任务锁，子进程继承，助手被关掉也不会并发
 	taskCtx    context.Context
 	taskCancel context.CancelFunc
+	srvMu      sync.Mutex // 串行化官方版本查询，避免并发重复请求
+	srvLoaded  bool
 	srvVer     string    // 补丁服务器上的最新游戏版本（缓存）
 	srvMod     time.Time // 补丁服务器最新版本发布时间（缓存）
 	srvAt      time.Time
@@ -1052,7 +1054,7 @@ func (s *Svc) localizeSteam(ctx context.Context, g, root string, sc bool) error 
 		return errors.New(why)
 	}
 
-	s.say("在临时目录生成%s补丁……（约 30～60 秒）", shortLabel)
+	s.say("在临时目录生成%s补丁……（约 25～35 秒）", shortLabel)
 	os.RemoveAll(staging)
 	os.MkdirAll(filepath.Dir(logPath()), 0o755)
 	lf, err := os.Create(logPath())
@@ -1345,11 +1347,14 @@ func serverGameVer() (string, error) {
 	return "", errors.New("补丁服务器的回复里没有版本号")
 }
 
-// serverGameVerInfo 向官方补丁服务器查询最新版本号，并通过 HEAD 请求获取补丁发布时间。
-func serverGameVerInfo() (string, time.Time, error) {
+// serverGameVerInfoCached 向官方补丁服务器查询最新版本号；若版本号未变且已有发布时间缓存，则跳过 HEAD 请求。
+func serverGameVerInfoCached(cachedVer string, cachedMod time.Time) (string, time.Time, error) {
 	v, err := serverGameVer()
 	if err != nil {
 		return "", time.Time{}, err
+	}
+	if v == cachedVer && !cachedMod.IsZero() {
+		return v, cachedMod, nil
 	}
 	var mod time.Time
 	req, err := http.NewRequest("HEAD", "https://patch-poe2.poecdn.com/"+v+"/Bundles2/_.index.bin", nil)
@@ -1365,6 +1370,46 @@ func serverGameVerInfo() (string, time.Time, error) {
 		}
 	}
 	return v, mod, nil
+}
+
+type gameVerCache struct {
+	Ver string    `json:"ver"`
+	Mod time.Time `json:"mod"`
+	At  time.Time `json:"at"`
+}
+
+func gameVerCacheFile() string {
+	return filepath.Join(home(), "Library/Application Support/PoE2-zh-helper/gamever_cache.json")
+}
+
+func loadGameVerCache() (string, time.Time, time.Time) {
+	b, err := os.ReadFile(gameVerCacheFile())
+	if err != nil {
+		return "", time.Time{}, time.Time{}
+	}
+	var c gameVerCache
+	if err := json.Unmarshal(b, &c); err != nil || c.Ver == "" {
+		return "", time.Time{}, time.Time{}
+	}
+	return c.Ver, c.Mod, c.At
+}
+
+func saveGameVerCache(v string, mod, at time.Time) {
+	if v == "" {
+		return
+	}
+	p := gameVerCacheFile()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return
+	}
+	b, err := json.Marshal(gameVerCache{Ver: v, Mod: mod, At: at})
+	if err != nil {
+		return
+	}
+	tmp := p + ".tmp"
+	if os.WriteFile(tmp, b, 0o644) == nil {
+		_ = os.Rename(tmp, p)
+	}
 }
 
 func formatLocalTime(t time.Time) string {
@@ -1461,31 +1506,46 @@ func steamBuildVer(g string) (local, target string, updatedAt time.Time) {
 
 // GameVer 是本机游戏版本与官方最新版本的比较结果。
 type GameVer struct {
-	Local        string `json:"local"`        // 本机版本（Steam Build 或官网版本号）
-	LocalDate    string `json:"localDate"`    // 本机最后更新日期（YYYY-MM-DD HH:MM）
-	Server       string `json:"server"`       // 待更新目标版本（Steam Build 或 GGG 官方版本）
-	ServerVer    string `json:"serverVer"`    // GGG 官方补丁服务器最新版本号
-	ServerDate   string `json:"serverDate"`   // GGG 官方补丁发布日期（YYYY-MM-DD HH:MM）
-	Newer        bool   `json:"newer"`        // 官方或 Steam 有未安装的更新
-	SteamPending bool   `json:"steamPending"` // Steam appmanifest 明确标记有待下载的新 Build
-	Err          string `json:"err"`          // 查询服务器失败的原因
+	Mode         string `json:"mode,omitempty"`   // steam / standalone
+	Local        string `json:"local"`            // 本机版本（Steam Build 或官网版本号）
+	LocalDate    string `json:"localDate"`        // 本机最后更新日期（YYYY-MM-DD HH:MM）
+	Server       string `json:"server"`           // 待更新目标版本（Steam Build 或 GGG 官方版本）
+	ServerVer    string `json:"serverVer"`        // GGG 官方补丁服务器最新版本号
+	ServerDate   string `json:"serverDate"`       // GGG 官方补丁发布日期（YYYY-MM-DD HH:MM）
+	Newer        bool   `json:"newer"`            // 官方或 Steam 有未安装的更新
+	SteamPending bool   `json:"steamPending"`     // Steam appmanifest 明确标记有待下载的新 Build
+	Cached       bool   `json:"cached,omitempty"` // 来自本地磁盘缓存的瞬时快照
+	Err          string `json:"err"`              // 查询服务器失败的原因
 }
 
-// serverVer 带 1 分钟缓存地查询官方最新版本号和发布时间。
-func (s *Svc) serverVer(force bool) (string, time.Time, error) {
+func (s *Svc) ensureServerCacheLoaded() (string, time.Time, time.Time) {
 	s.mu.Lock()
+	if !s.srvLoaded {
+		v, mod, at := loadGameVerCache()
+		s.srvVer, s.srvMod, s.srvAt, s.srvLoaded = v, mod, at, true
+	}
 	v, mod, at := s.srvVer, s.srvMod, s.srvAt
 	s.mu.Unlock()
-	if !force && v != "" && time.Since(at) < time.Minute {
-		return v, mod, nil
+	return v, mod, at
+}
+
+// serverVer 带 1 分钟缓存、磁盘持久化与并发合并地查询官方最新版本号和发布时间。
+func (s *Svc) serverVer(force bool) (string, time.Time, error) {
+	s.srvMu.Lock()
+	defer s.srvMu.Unlock()
+	cv, cmod, cat := s.ensureServerCacheLoaded()
+	if !force && cv != "" && !cat.IsZero() && time.Since(cat) < time.Minute {
+		return cv, cmod, nil
 	}
-	v, mod, err := serverGameVerInfo()
+	v, mod, err := serverGameVerInfoCached(cv, cmod)
 	if err != nil {
 		return "", time.Time{}, err
 	}
+	now := time.Now()
 	s.mu.Lock()
-	s.srvVer, s.srvMod, s.srvAt = v, mod, time.Now()
+	s.srvVer, s.srvMod, s.srvAt, s.srvLoaded = v, mod, now, true
 	s.mu.Unlock()
+	saveGameVerCache(v, mod, now)
 	return v, mod, nil
 }
 
@@ -1508,49 +1568,70 @@ func steamHasNewerGGG(officialGGG, serverVer string, localUpdated, serverMod tim
 	return false
 }
 
-func (s *Svc) gameVer(g string, force bool) GameVer {
-	if gameMode(g) == "steam" {
+func (s *Svc) buildGameVer(g, srvVer string, srvMod time.Time, srvErr error, cached bool) GameVer {
+	mode := gameMode(g)
+	if mode == "steam" {
 		local, target, updatedAt := steamBuildVer(g)
 		r := GameVer{
+			Mode:      mode,
 			LocalDate: formatLocalTime(updatedAt),
+			Cached:    cached,
 		}
 		if local != "" {
 			r.Local = "Build " + local
 		}
 		effGGG := steamEffectiveOfficialGGG(r.Local, officialVer(g), officialGGGVer(g))
-		if v, mod, err := s.serverVer(force); err == nil {
-			r.ServerVer = v
-			r.ServerDate = formatLocalTime(mod)
-			if steamHasNewerGGG(effGGG, v, updatedAt, mod) {
+		if srvErr == nil && srvVer != "" {
+			r.ServerVer = srvVer
+			r.ServerDate = formatLocalTime(srvMod)
+			if steamHasNewerGGG(effGGG, srvVer, updatedAt, srvMod) {
 				r.Newer = true
-				r.Server = "官方 " + v
+				r.Server = "官方 " + srvVer
 			}
-		} else {
+		} else if srvErr != nil {
 			r.Err = "查不到 GGG 线上版本"
 		}
 		if target != "" && target != "0" && target != local {
 			r.Server = "Build " + target
 			r.Newer = true
 			r.SteamPending = true
-		} else if !r.Newer && local != "" {
+		} else if !r.Newer && local != "" && (!cached || srvVer != "") {
 			r.Server = r.Local
 		}
 		return r
 	}
-	r := GameVer{Local: localGameVer(g)}
+	r := GameVer{Mode: mode, Local: localGameVer(g), Cached: cached}
 	if st, err := os.Stat(filepath.Join(g, "Content.ggpk")); err == nil {
 		r.LocalDate = formatLocalTime(st.ModTime())
 	}
-	v, mod, err := s.serverVer(force)
-	if err != nil {
+	if srvErr != nil {
 		r.Err = "查不到官方最新版本（网络不通？）"
 		return r
 	}
-	r.Server = v
-	r.ServerVer = v
-	r.ServerDate = formatLocalTime(mod)
-	r.Newer = r.Local != "" && newerThan(v, r.Local)
+	if srvVer != "" {
+		r.Server = srvVer
+		r.ServerVer = srvVer
+		r.ServerDate = formatLocalTime(srvMod)
+		r.Newer = r.Local != "" && newerThan(srvVer, r.Local)
+	}
 	return r
+}
+
+func (s *Svc) gameVer(g string, force bool) GameVer {
+	v, mod, err := s.serverVer(force)
+	return s.buildGameVer(g, v, mod, err, false)
+}
+
+// GameVersionCached 仅读取本地版本信息与磁盘缓存的官方版本（零网络，用于启动首帧秒开显示）。
+func (s *Svc) GameVersionCached() GameVer {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return GameVer{}
+	}
+	v, mod, _ := s.ensureServerCacheLoaded()
+	return s.buildGameVer(g, v, mod, nil, true)
 }
 
 // GameVersion 给界面用：比较本机游戏版本和官方最新版本。
@@ -1622,7 +1703,7 @@ func main() {
 	web, _ := fs.Sub(webFS, "web")
 	mygo.SetFrontend(web)
 	mygo.App.WhenReady(func() {
-		win := mygo.NewWindow(mygo.WindowOptions{Title: "流放之路 2 汉化助手", URL: "/", Width: 960, Height: 680})
+		win := mygo.NewWindow(mygo.WindowOptions{Title: "流放之路 2 汉化助手", URL: "/", Width: 960, Height: 710})
 		if out := os.Getenv("POE2ZH_SNAPSHOT"); out != "" { // 自检：逐个界面状态截图后退出（只改界面，不调用任何操作）
 			go func() {
 				time.Sleep(8 * time.Second)
