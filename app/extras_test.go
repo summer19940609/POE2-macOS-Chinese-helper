@@ -99,9 +99,6 @@ func TestMapClearIniUpdate(t *testing.T) {
 func TestQolEnhancedIniUpdate(t *testing.T) {
 	raw := "[DISPLAY]\ntriple_buffering=true\n[SOUND]\nmute_in_background=false\n[UI]\nshow_player_mini_life_bar=false\nshow_life_levels=false\nalways_show_sockets=false\nshow_aura_icons=false\n"
 	out := updateIniValues(raw, map[string]map[string]string{
-		"DISPLAY": {
-			"triple_buffering": "false",
-		},
 		"UI": {
 			"show_player_mini_life_bar": "true",
 			"show_life_levels":          "true",
@@ -113,8 +110,8 @@ func TestQolEnhancedIniUpdate(t *testing.T) {
 		},
 	})
 	m := parseIniMap(out)
-	if m["DISPLAY"]["triple_buffering"] != "false" {
-		t.Fatalf("DISPLAY.triple_buffering = %q, want false", m["DISPLAY"]["triple_buffering"])
+	if m["DISPLAY"]["triple_buffering"] != "true" {
+		t.Fatalf("DISPLAY.triple_buffering = %q, want true (untouched)", m["DISPLAY"]["triple_buffering"])
 	}
 	for _, k := range []string{"show_player_mini_life_bar", "show_life_levels", "always_show_sockets", "show_aura_icons"} {
 		if m["UI"][k] != "true" {
@@ -123,6 +120,12 @@ func TestQolEnhancedIniUpdate(t *testing.T) {
 	}
 	if m["SOUND"]["mute_in_background"] != "true" {
 		t.Fatalf("SOUND.mute_in_background = %q, want true", m["SOUND"]["mute_in_background"])
+	}
+	if _, ok := iniToggleAllowlist["bad_key"]; ok {
+		t.Fatalf("unexpected allowlist hit for bad_key")
+	}
+	if len(iniToggleAllowlist) != 6 {
+		t.Fatalf("expected 6 toggle items, got %d", len(iniToggleAllowlist))
 	}
 }
 
@@ -149,7 +152,7 @@ func TestM4PerfPresetIniUpdate(t *testing.T) {
 			"framerate_limit": "60", "framerate_limit_enabled": "true",
 			"background_framerate_limit": "30", "background_framerate_limit_enabled": "true",
 			"screen_shake_v2": "false", "camera_zrotation": "false",
-			"bloom_strength": "0.25", "triple_buffering": "false",
+			"bloom_strength": "0.25", "triple_buffering": "true",
 		},
 		"SOUND": {"channel_count": "low", "reverb_enabled2": "false", "mute_in_background": "true"},
 		"UI": {

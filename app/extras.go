@@ -146,6 +146,12 @@ type GameIniInfo struct {
 	PerfCompact    bool   `json:"perfCompact"`
 	MapClear       bool   `json:"mapClear"`
 	QolEnhanced    bool   `json:"qolEnhanced"`
+	MiniLifeBar    bool   `json:"miniLifeBar"`
+	LifeLevels     bool   `json:"lifeLevels"`
+	AlwaysSockets  bool   `json:"alwaysSockets"`
+	AuraIcons      bool   `json:"auraIcons"`
+	MuteBg         bool   `json:"muteBg"`
+	TripleBuf      bool   `json:"tripleBuf"`
 	Running        bool   `json:"running"`
 }
 
@@ -313,12 +319,14 @@ func (s *Svc) GetGameIni() GameIniInfo {
 	if geo, err := strconv.ParseFloat(m["UI"]["minimap_geometry_alpha"], 64); err == nil && geo >= 0.9 {
 		in.MapClear = true
 	}
-	in.QolEnhanced = strings.EqualFold(m["UI"]["show_player_mini_life_bar"], "true") &&
-		strings.EqualFold(m["UI"]["show_life_levels"], "true") &&
-		strings.EqualFold(m["UI"]["always_show_sockets"], "true") &&
-		strings.EqualFold(m["UI"]["show_aura_icons"], "true") &&
-		strings.EqualFold(m["SOUND"]["mute_in_background"], "true") &&
-		strings.EqualFold(m["DISPLAY"]["triple_buffering"], "false")
+	in.MiniLifeBar = strings.EqualFold(m["UI"]["show_player_mini_life_bar"], "true")
+	in.LifeLevels = strings.EqualFold(m["UI"]["show_life_levels"], "true")
+	in.AlwaysSockets = strings.EqualFold(m["UI"]["always_show_sockets"], "true")
+	in.AuraIcons = strings.EqualFold(m["UI"]["show_aura_icons"], "true")
+	in.MuteBg = strings.EqualFold(m["SOUND"]["mute_in_background"], "true")
+	// 游戏默认开启三重缓冲；未显式设为 false 时视为开启
+	in.TripleBuf = !strings.EqualFold(m["DISPLAY"]["triple_buffering"], "false")
+	in.QolEnhanced = in.MiniLifeBar && in.LifeLevels && in.AlwaysSockets && in.AuraIcons && in.MuteBg
 	return in
 }
 
@@ -422,7 +430,7 @@ func iniPresetUpdates(preset string) (map[string]map[string]string, string, erro
 				"screen_shake_v2":                    "false",
 				"camera_zrotation":                   "false",
 				"bloom_strength":                     "0.25",
-				"triple_buffering":                   "false",
+				"triple_buffering":                   "true",
 			},
 			"SOUND": {
 				"channel_count":      "low",
@@ -521,13 +529,43 @@ func (s *Svc) SetMapClear(clear bool) (string, error) {
 	})
 }
 
-func (s *Svc) SetQolEnhanced(on bool) (string, error) {
-	v, tb, label := "false", "true", "已恢复默认（6 项已还原）"
+var iniToggleAllowlist = map[string]struct {
+	sec   string
+	key   string
+	label string
+}{
+	"miniLifeBar":   {"UI", "show_player_mini_life_bar", "头顶血蓝条"},
+	"lifeLevels":    {"UI", "show_life_levels", "血球数值"},
+	"alwaysSockets": {"UI", "always_show_sockets", "常驻插槽"},
+	"auraIcons":     {"UI", "show_aura_icons", "光环图标"},
+	"muteBg":        {"SOUND", "mute_in_background", "切后台静音"},
+	"tripleBuf":     {"DISPLAY", "triple_buffering", "三重缓冲"},
+}
+
+func (s *Svc) SetIniToggle(id string, on bool) (string, error) {
+	spec, ok := iniToggleAllowlist[id]
+	if !ok {
+		return "", errors.New("不支持的配置开关：" + id)
+	}
+	v, state := "false", "关闭"
 	if on {
-		v, tb, label = "true", "false", "已开启（头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音 / 关三重缓冲）"
+		v, state = "true", "开启"
 	}
 	return s.editGameIni(func(raw string) (string, string, error) {
 		next := updateIniValues(raw, map[string]map[string]string{
+			spec.sec: {spec.key: v},
+		})
+		return next, fmt.Sprintf("✅ 已%s：%s（重启游戏生效）", state, spec.label), nil
+	})
+}
+
+func (s *Svc) SetQolEnhanced(on bool) (string, error) {
+	v, label := "false", "已关闭（5 项已还原，三重缓冲保持默认开启）"
+	if on {
+		v, label = "true", "已应用推荐配置（头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音 / 三重缓冲=开）"
+	}
+	return s.editGameIni(func(raw string) (string, string, error) {
+		updates := map[string]map[string]string{
 			"UI": {
 				"show_player_mini_life_bar": v,
 				"show_life_levels":          v,
@@ -537,10 +575,11 @@ func (s *Svc) SetQolEnhanced(on bool) (string, error) {
 			"SOUND": {
 				"mute_in_background": v,
 			},
-			"DISPLAY": {
-				"triple_buffering": tb,
-			},
-		})
+		}
+		if on {
+			updates["DISPLAY"] = map[string]string{"triple_buffering": "true"}
+		}
+		next := updateIniValues(raw, updates)
 		return next, "✅ 战斗与刷图体验增强：" + label + "（重启游戏生效）", nil
 	})
 }

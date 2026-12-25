@@ -1305,7 +1305,7 @@
           <div class="panel-sec">
             <div class="sec-head">
               <span class="sec-title">双语与界面（.ini）</span>
-              <span class="sec-note">退出游戏切换 · 无需重打汉化</span>
+              <button type="button" class="btn xs" id="iniQolRec" title="开启全部 5 项体验增强并保留默认三重缓冲=开启">一键推荐</button>
             </div>
             <div class="opt-grid">
               <div class="opt-tile">
@@ -1324,9 +1324,29 @@
                 <div class="opt-label">高对比 Tab 地图<span class="opt-sub">轮廓 1 / 底色 0.15</span></div>
                 <label class="sw"><input type="checkbox" id="iniMapClear"><span></span></label>
               </div>
-              <div class="opt-tile wide">
-                <div class="opt-label">战斗与刷图体验增强（6 合 1）<span class="opt-sub">头顶血蓝条 / 血球数值 / 常驻插槽 / 光环图标 / 切后台静音 / 关三重缓冲</span></div>
-                <label class="sw"><input type="checkbox" id="iniQol"><span></span></label>
+              <div class="opt-tile">
+                <div class="opt-label">头顶血蓝条<span class="opt-sub">推荐开启</span></div>
+                <label class="sw"><input type="checkbox" id="iniMiniLife"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">血球数值<span class="opt-sub">推荐开启</span></div>
+                <label class="sw"><input type="checkbox" id="iniLifeLv"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">常驻插槽<span class="opt-sub">推荐开启</span></div>
+                <label class="sw"><input type="checkbox" id="iniSockets"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">光环图标<span class="opt-sub">推荐开启</span></div>
+                <label class="sw"><input type="checkbox" id="iniAuras"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">切后台静音<span class="opt-sub">推荐开启</span></div>
+                <label class="sw"><input type="checkbox" id="iniMuteBg"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">三重缓冲<span class="opt-sub">推荐开启（默认）· 防卡顿</span></div>
+                <label class="sw"><input type="checkbox" id="iniTripleBuf"><span></span></label>
               </div>
             </div>
           </div>
@@ -2109,7 +2129,7 @@ function paintIni(ini) {
   setSelectedPreset(detectPreset(ini));
   if (!ini || !ini.exists) {
     sum.textContent = "未找到 poe2_production_Config.ini（请先启动过一次游戏）";
-    for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniQol", "preM4", "preFps60", "pre2k", "preRestore"]) $(id).disabled = true;
+    for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniMiniLife", "iniLifeLv", "iniSockets", "iniAuras", "iniMuteBg", "iniTripleBuf", "iniQolRec", "preM4", "preFps60", "pre2k", "preRestore"]) $(id).disabled = true;
     return;
   }
   const locked = !!ini.running || !!info.busy;
@@ -2117,12 +2137,13 @@ function paintIni(ini) {
   $("iniEngSkills").checked = !!ini.engSkills;
   $("iniPerfCompact").checked = !!ini.perfCompact;
   $("iniMapClear").checked = !!ini.mapClear;
-  $("iniQol").checked = !!ini.qolEnhanced;
-  $("iniEngItems").disabled = locked;
-  $("iniEngSkills").disabled = locked;
-  $("iniPerfCompact").disabled = locked;
-  $("iniMapClear").disabled = locked;
-  $("iniQol").disabled = locked;
+  $("iniMiniLife").checked = !!ini.miniLifeBar;
+  $("iniLifeLv").checked = !!ini.lifeLevels;
+  $("iniSockets").checked = !!ini.alwaysSockets;
+  $("iniAuras").checked = !!ini.auraIcons;
+  $("iniMuteBg").checked = !!ini.muteBg;
+  $("iniTripleBuf").checked = !!ini.tripleBuf;
+  for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniMiniLife", "iniLifeLv", "iniSockets", "iniAuras", "iniMuteBg", "iniTripleBuf", "iniQolRec"]) $(id).disabled = locked;
   $("preM4").disabled = locked;
   $("preFps60").disabled = locked;
   $("pre2k").disabled = locked;
@@ -2176,9 +2197,27 @@ $("iniMapClear").onchange = async () => {
     await loadEnhance();
   }
 };
-$("iniQol").onchange = async () => {
+for (const [id, key] of [
+  ["iniMiniLife", "miniLifeBar"],
+  ["iniLifeLv", "lifeLevels"],
+  ["iniSockets", "alwaysSockets"],
+  ["iniAuras", "auraIcons"],
+  ["iniMuteBg", "muteBg"],
+  ["iniTripleBuf", "tripleBuf"],
+]) {
+  $(id).onchange = async () => {
+    try {
+      setLog([await mygo.call("Svc.SetIniToggle", key, $(id).checked)]);
+      await loadEnhance();
+    } catch (e) {
+      setLog(["❌ " + e.message]);
+      await loadEnhance();
+    }
+  };
+}
+$("iniQolRec").onclick = async () => {
   try {
-    setLog([await mygo.call("Svc.SetQolEnhanced", $("iniQol").checked)]);
+    setLog([await mygo.call("Svc.SetQolEnhanced", true)]);
     await loadEnhance();
   } catch (e) {
     setLog(["❌ " + e.message]);
