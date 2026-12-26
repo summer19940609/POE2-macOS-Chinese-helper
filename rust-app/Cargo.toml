@@ -1,6 +1,6 @@
 [package]
 name = "poe2zh"
-version = "1.0.61"
+version = "1.0.63"
 edition = "2021"
 description = "流放之路 2 macOS 汉化助手（原生 Rust / GPUI 界面）"
 

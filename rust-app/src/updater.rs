@@ -1,6 +1,7 @@
 use crate::backend::{http_get_bytes, open_url_raw};
 use crate::config::{APP_VERSION, REPO};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 const GITHUB_API_BASE: &str = "https://api.github.com";
 const GITHUB_WEB_BASE: &str = "https://github.com";
@@ -16,6 +17,8 @@ pub struct UpdateInfo {
     pub date: String,
     pub url: String,
     pub dmg: String,
+    pub current_hash: String,
+    pub latest_hash: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -52,6 +55,12 @@ pub fn ver_parts(v: &str) -> Vec<u32> {
                 .unwrap_or(0)
         })
         .collect()
+}
+
+pub fn version_hash(v: &str) -> String {
+    let norm = v.trim().trim_start_matches('v');
+    let dig = Sha256::digest(norm.as_bytes());
+    dig.iter().take(4).map(|b| format!("{b:02x}")).collect()
 }
 
 pub fn newer_than(a: &str, b: &str) -> bool {
@@ -98,6 +107,8 @@ fn fill_from_release(u: &mut UpdateInfo, r: GhRelease) {
         }
     }
     u.newer = APP_VERSION != "dev" && newer_than(&u.latest, APP_VERSION);
+    u.current_hash = version_hash(&u.current);
+    u.latest_hash = version_hash(&u.latest);
 }
 
 pub fn check_update() -> Result<UpdateInfo, String> {
@@ -131,6 +142,8 @@ pub fn check_update() -> Result<UpdateInfo, String> {
     let Some(rel) = list.into_iter().find(is_rust_release) else {
         u.latest = APP_VERSION.to_string();
         u.no_release = true;
+        u.current_hash = version_hash(&u.current);
+        u.latest_hash = version_hash(&u.latest);
         return Ok(u);
     };
     fill_from_release(&mut u, rel);

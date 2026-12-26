@@ -297,7 +297,7 @@ pub fn ini_preset_updates(preset: &str) -> Result<(IniMap, &'static str), String
                         ("resolution_width", "1920"),
                         ("resolution_height", "1080"),
                         ("upscale", "MetalFX"),
-                        ("upscale_quality", "Quality"),
+                        ("upscale_quality", "Performance"),
                         ("screenspace_effects", "0"),
                         ("screenspace_effects_resolution", "0"),
                         ("texture_filtering", "8"),
@@ -340,21 +340,7 @@ pub fn ini_preset_updates(preset: &str) -> Result<(IniMap, &'static str), String
                 ),
                 ("GENERAL", &[("engine_multithreading_mode", "enabled")]),
             ]),
-            "M4 保帧优化（1080p + MetalFX Quality + 关全局光照/低阴影 + 动态分辨率保 60 + 低声音通道/关混响 + 关震屏 + 过滤物品隐藏/大号粉色光标/低血闪烁/时钟）",
-        )),
-        "fps60" => Ok((
-            make_map(&[(
-                "DISPLAY",
-                &[
-                    ("resolution_width", "1920"),
-                    ("resolution_height", "1080"),
-                    ("upscale", "MetalFX"),
-                    ("upscale_quality", "Quality"),
-                    ("screenspace_effects", "0"),
-                    ("texture_filtering", "4"),
-                ],
-            )]),
-            "保 60 帧（1920×1080 + MetalFX Quality + 关闭屏幕空间特效）",
+            "M4 保帧优化（1080p + MetalFX 性能 + 动态分辨率保 60 + 关全局光照/低阴影 + 低声音通道/关混响 + 关震屏 + 过滤物品隐藏/大号粉色光标/低血闪烁/时钟）",
         )),
         "sharp2k" => Ok((
             make_map(&[(
@@ -603,5 +589,7 @@ mod tests {
     fn m4perf_enables_triple_buffering_by_default() {
         let (updates, _) = ini_preset_updates("m4perf").unwrap();
         assert_eq!(ini_get(&updates, "DISPLAY", "triple_buffering"), "true");
+        assert_eq!(ini_get(&updates, "DISPLAY", "use_dynamic_resolution"), "true");
+        assert_eq!(ini_get(&updates, "DISPLAY", "upscale_quality"), "Performance");
     }
 }

@@ -307,7 +307,7 @@ impl Render for LogDialogView {
                             .gap(px(4.0))
                             .font_family(cx.theme().mono_font_family.clone())
                             .text_size(px(13.0))
-                            .line_height(relative(1.45))
+                            .line_height(relative(1.6))
                             .children(logs.into_iter().map(|line| {
                                 let col = log_color(&line);
                                 div().text_color(col).child(line)
@@ -357,7 +357,7 @@ impl Render for UpdateDialogView {
                         div()
                             .text_sm()
                             .text_color(hex(TEXT_PRIMARY_HEX))
-                            .child(format!("当前版本：v{}", u.current)),
+                            .child(format!("当前版本：v{} · 哈希 {}", u.current, u.current_hash)),
                     )
                     .when(u.no_release, |el| {
                         el.child(
@@ -375,6 +375,7 @@ impl Render for UpdateDialogView {
                         };
                         let dmg = u.dmg.clone();
                         let url = u.url.clone();
+                        let same = u.current_hash == u.latest_hash;
                         el.child(
                             div()
                                 .text_sm()
@@ -384,9 +385,21 @@ impl Render for UpdateDialogView {
                                 } else {
                                     hex(TEXT_PRIMARY_HEX)
                                 })
-                                .child(format!("最新版本：v{}{}", u.latest, date_part)),
+                                .child(format!(
+                                    "最新版本：v{}{} · 哈希 {}",
+                                    u.latest, date_part, u.latest_hash
+                                )),
                         )
-                        .when(!u.notes.is_empty(), |el| {
+                        .when(same, |el| {
+                            el.child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(gpui_kit::FontWeight::MEDIUM)
+                                    .text_color(hex(GREEN_TEXT_HEX))
+                                    .child("已是最新版本"),
+                            )
+                        })
+                        .when(!same && !u.notes.is_empty(), |el| {
                             el.child(
                                 div()
                                     .max_h(px(160.0))
@@ -405,14 +418,15 @@ impl Render for UpdateDialogView {
                                                 div()
                                                     .p(px(10.0))
                                                     .text_size(px(13.0))
-                                                    .line_height(relative(1.45))
+                                                    .line_height(relative(1.6))
                                                     .text_color(hex(TEXT_SECONDARY_HEX))
                                                     .child(u.notes.clone()),
                                             ),
                                     ),
                             )
                         })
-                        .child(
+                        .when(!same, |el| {
+                            el.child(
                             h_flex()
                                 .gap_2()
                                 .pt_1()
@@ -460,7 +474,8 @@ impl Render for UpdateDialogView {
                                             }
                                         }),
                                 ),
-                        )
+                            )
+                        })
                     })
                 } else {
                     el
@@ -958,8 +973,8 @@ impl HelperApp {
                 .overlay_closable(true)
                 .child(
                     div()
-                        .text_size(px(13.5))
-                        .line_height(relative(1.45))
+                        .text_size(px(14.0))
+                        .line_height(relative(1.6))
                         .text_color(hex(TEXT_SECONDARY_HEX))
                         .child("开启全图会修改游戏小地图着色器，并清除对应 Metal 缓存。可能不符合 GGG 服务条款，有账号风险。确定开启？"),
                 )
@@ -1337,7 +1352,7 @@ impl HelperApp {
                             .gap(px(3.0))
                             .child(
                                 div()
-                                    .text_size(px(14.5))
+                                    .text_size(px(14.0))
                                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                     .text_color(hex(TEXT_PRIMARY_HEX))
                                     .child(t),
@@ -1345,7 +1360,7 @@ impl HelperApp {
                             .child(
                                 div()
                                     .text_size(px(13.0))
-                                    .line_height(relative(1.4))
+                                    .line_height(relative(1.6))
                                     .text_color(hex(TEXT_SECONDARY_HEX))
                                     .child(b),
                             )
@@ -1440,7 +1455,7 @@ impl HelperApp {
                         .items_center()
                         .child(
                             div()
-                                .text_size(px(16.0))
+                                .text_size(px(15.0))
                                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                 .text_color(hex(TEXT_PRIMARY_HEX))
                                 .child("流放之路 2 汉化助手"),
@@ -1581,8 +1596,7 @@ impl HelperApp {
                             )
                             .child(
                                 div()
-                                    .text_size(px(13.5))
-                                    .font_weight(gpui_kit::FontWeight::MEDIUM)
+                                    .text_size(px(14.0))
                                     .text_color(hex(TEXT_PRIMARY_HEX))
                                     .child("poe2zh — 终端输出"),
                             )
@@ -1660,8 +1674,8 @@ impl HelperApp {
                             .py(px(6.0))
                             .gap(px(2.0))
                             .font_family(cx.theme().mono_font_family.clone())
-                            .text_size(px(12.5))
-                            .line_height(relative(1.35))
+                            .text_size(px(12.0))
+                            .line_height(relative(1.6))
                             .children(recent_logs.into_iter().map(|line| {
                                 let col = log_color(&line);
                                 div().text_color(col).child(line)
@@ -1840,7 +1854,7 @@ impl HelperApp {
             .flex_1()
             .w_full()
             .min_w_0()
-            .gap(px(10.0))
+            .gap(px(12.0))
             // 1. Status card
             .child(
                 card_box(cx)
@@ -1856,7 +1870,7 @@ impl HelperApp {
                                     .child(div().size(px(10.0)).rounded_full().bg(dot_col))
                                     .child(
                                         div()
-                                            .text_size(px(22.0))
+                                            .text_size(px(20.0))
                                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                             .text_color(hex(TEXT_PRIMARY_HEX))
                                             .child(state_title),
@@ -1915,7 +1929,7 @@ impl HelperApp {
                     .when(!date_line.is_empty(), |el| {
                         el.child(
                             div()
-                                .text_size(px(12.5))
+                                .text_size(px(12.0))
                                 .text_color(hex(TEXT_MUTED_HEX))
                                 .child(date_line),
                         )
@@ -1923,7 +1937,7 @@ impl HelperApp {
                     .when(!self.info.state_err.is_empty(), |el| {
                         el.child(
                             div()
-                                .text_size(px(12.5))
+                                .text_size(px(12.0))
                                 .text_color(hex(RED_HEX))
                                 .child(self.info.state_err.clone()),
                         )
@@ -1944,7 +1958,7 @@ impl HelperApp {
                             ),
                         )
                     })
-                    .child(divider_line())
+                    .child(group_break())
                     .child(
                         h_flex()
                             .justify_between()
@@ -1959,7 +1973,7 @@ impl HelperApp {
                                     .child(
                                         div()
                                             .flex_shrink_0()
-                                            .text_size(px(13.5))
+                                            .text_size(px(14.0))
                                             .text_color(hex(TEXT_MUTED_HEX))
                                             .child("游戏目录"),
                                     )
@@ -2014,7 +2028,7 @@ impl HelperApp {
                                     .items_center()
                                     .child(
                                         div()
-                                            .text_size(px(13.5))
+                                            .text_size(px(14.0))
                                             .text_color(hex(TEXT_MUTED_HEX))
                                             .child("原版备份"),
                                     )
@@ -2092,7 +2106,7 @@ impl HelperApp {
                             .flex_1()
                             .h(px(42.0))
                             .rounded(px(9.0))
-                            .text_size(px(14.5))
+                            .text_size(px(14.0))
                             .disabled(!can_act)
                             .label(loc_label)
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -2106,7 +2120,7 @@ impl HelperApp {
                             .flex_1()
                             .h(px(42.0))
                             .rounded(px(9.0))
-                            .text_size(px(14.5))
+                            .text_size(px(14.0))
                             .disabled(!can_restore)
                             .label("还原英文")
                             .on_click(cx.listener(|this, _, _, cx| this.start_restore(cx))),
@@ -2135,7 +2149,7 @@ impl HelperApp {
                             .child(section_title("简中补丁选项"))
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_size(px(12.0))
                                     .text_color(hex(TEXT_MUTED_HEX))
                                     .child("选完点「一键汉化」生效"),
                             ),
@@ -2198,8 +2212,7 @@ impl HelperApp {
                             .pt(px(2.0))
                             .child(
                                 div()
-                                    .text_size(px(13.5))
-                                    .font_weight(gpui_kit::FontWeight::MEDIUM)
+                                    .text_size(px(14.0))
                                     .text_color(hex(TEXT_PRIMARY_HEX))
                                     .child("任务追踪字号"),
                             )
@@ -2242,7 +2255,7 @@ impl HelperApp {
             .flex_1()
             .w_full()
             .min_w_0()
-            .gap(px(10.0))
+            .gap(px(12.0))
             // 1. Mac 画面预设 (.ini)
             .child(
                 card_box(cx)
@@ -2254,7 +2267,7 @@ impl HelperApp {
                             .child(section_title("Mac 画面预设 (.ini)"))
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_size(px(12.0))
                                     .text_color(hex(TEXT_MUTED_HEX))
                                     .child("退出游戏切换 · 自动备份"),
                             ),
@@ -2270,7 +2283,7 @@ impl HelperApp {
                             .py(px(6.0))
                             .text_ellipsis()
                             .font_family(cx.theme().mono_font_family.clone())
-                            .text_size(px(12.5))
+                            .text_size(px(12.0))
                             .text_color(hex(TEXT_SECONDARY_HEX))
                             .child(status_summary),
                     )
@@ -2285,16 +2298,6 @@ impl HelperApp {
                                 active_preset,
                                 cx.listener(|this, _, _, _| {
                                     this.run_ini_action(|g| apply_ini_preset(g, "m4perf"))
-                                }),
-                            ))
-                            .child(preset_btn(
-                                "preset-60",
-                                "保 60 帧",
-                                can_ini,
-                                false,
-                                active_preset,
-                                cx.listener(|this, _, _, _| {
-                                    this.run_ini_action(|g| apply_ini_preset(g, "fps60"))
                                 }),
                             ))
                             .child(preset_btn(
@@ -2507,17 +2510,17 @@ impl HelperApp {
                                 }),
                             )),
                     )
-                    .child(divider_line())
+                    .child(group_break())
                     .child(
                         h_flex()
                             .justify_between()
                             .items_center()
                             .child(
                                 v_flex()
+                                    .gap(px(4.0))
                                     .child(
                                         div()
-                                            .text_size(px(13.5))
-                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                            .text_size(px(14.0))
                                             .text_color(hex(TEXT_PRIMARY_HEX))
                                             .child("Tab 地图参数"),
                                     )
@@ -2788,7 +2791,7 @@ impl HelperApp {
                             .child(section_title(format!("已安装过滤器（{}）", items.len())))
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_size(px(12.0))
                                     .text_color(hex(TEXT_MUTED_HEX))
                                     .child("进游戏 Esc → 选项 → 界面 → 物品过滤器 选择"),
                             ),
@@ -2805,7 +2808,7 @@ impl HelperApp {
                                         div()
                                             .py_8()
                                             .text_center()
-                                            .text_size(px(13.5))
+                                            .text_size(px(14.0))
                                             .text_color(hex(TEXT_MUTED_HEX))
                                             .child("暂无已安装过滤器，可在上方一键下载 NeverSink 或导入本地 .filter 文件。"),
                                     )
@@ -2825,19 +2828,16 @@ impl HelperApp {
                                                 .py_2()
                                                 .child(
                                                     v_flex()
-                                                        .gap(px(2.0))
+                                                        .gap(px(4.0))
                                                         .child(
                                                             div()
                                                                 .text_size(px(14.0))
-                                                                .font_weight(
-                                                                    gpui_kit::FontWeight::MEDIUM,
-                                                                )
                                                                 .text_color(hex(TEXT_PRIMARY_HEX))
                                                                 .child(item.name.clone()),
                                                         )
                                                         .child(
                                                             div()
-                                                                .text_size(px(12.5))
+                                                                .text_size(px(12.0))
                                                                 .text_color(hex(TEXT_MUTED_HEX))
                                                                 .child(format!(
                                                                     "{:.1} KB · {}",
@@ -3105,7 +3105,7 @@ impl HelperApp {
                                     ),
                             ),
                     )
-                    .child(divider_line())
+                    .child(group_break())
                     .child(
                         h_flex()
                             .justify_between()
@@ -3266,7 +3266,7 @@ impl HelperApp {
                                         )
                                         .child(
                                             div()
-                                                .text_size(px(13.5))
+                                                .text_size(px(14.0))
                                                 .text_color(text_col)
                                                 .when(checked, |d| d.line_through())
                                                 .child(s.text.clone()),
@@ -3408,8 +3408,8 @@ fn section_title(title: impl Into<SharedString>) -> Div {
         .child(title.into())
 }
 
-fn divider_line() -> Div {
-    div().w_full().h(px(1.0)).bg(hex(BORDER_HEX))
+fn group_break() -> Div {
+    div().h(px(8.0))
 }
 
 fn switch_tile(
@@ -3437,11 +3437,10 @@ fn switch_tile(
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .gap(px(1.0))
+                .gap(px(4.0))
                 .child(
                     div()
-                        .text_size(px(13.5))
-                        .font_weight(gpui_kit::FontWeight::MEDIUM)
+                        .text_size(px(14.0))
                         .text_color(hex(if enabled {
                             TEXT_PRIMARY_HEX
                         } else {
@@ -3474,7 +3473,7 @@ fn quick_menu_row(label: &'static str) -> Div {
         .h(px(32.0))
         .flex()
         .items_center()
-        .text_size(px(13.5))
+        .text_size(px(14.0))
         .text_color(hex(TEXT_PRIMARY_HEX))
         .child(label)
 }

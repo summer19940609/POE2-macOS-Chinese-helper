@@ -5073,7 +5073,7 @@ dependencies = [
 
 [[package]]
 name = "poe2zh"
-version = "1.0.61"
+version = "1.0.63"
 dependencies = [
  "async-channel",
  "cc",
