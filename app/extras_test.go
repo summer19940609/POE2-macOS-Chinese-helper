@@ -87,11 +87,11 @@ func TestMapClearIniUpdate(t *testing.T) {
 	out := updateIniValues(raw, map[string]map[string]string{
 		"UI": {
 			"minimap_geometry_alpha":    "1",
-			"minimap_walkability_alpha": "1",
+			"minimap_walkability_alpha": "0.15",
 		},
 	})
 	m := parseIniMap(out)
-	if m["UI"]["minimap_geometry_alpha"] != "1" || m["UI"]["minimap_walkability_alpha"] != "1" {
+	if m["UI"]["minimap_geometry_alpha"] != "1" || m["UI"]["minimap_walkability_alpha"] != "0.15" {
 		t.Fatalf("unexpected minimap values: %#v", m["UI"])
 	}
 	out = updateIniValues(out, map[string]map[string]string{

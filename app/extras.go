@@ -516,7 +516,7 @@ func (s *Svc) SetPerfOverlay(compact bool) (string, error) {
 }
 
 // mapClearFromIni 只看轮廓透明度。轮廓 >= 0.9 视为开启，
-// 因此旧的 1 / 0.15 和新的 1 / 1 都会显示为开启。
+// 因此 1 / 0.15 和 1 / 1 都会显示为开启。
 func mapClearFromIni(m map[string]map[string]string) bool {
 	geo, err := strconv.ParseFloat(m["UI"]["minimap_geometry_alpha"], 64)
 	return err == nil && geo >= 0.9
@@ -782,6 +782,108 @@ func (s *Svc) SetMarkerGold(on bool) (string, error) {
 		return fmt.Sprintf("✅ 已把个人定位标记改成亮金色（只改 MyPlayer，耗时 %.1fs）。原分包备份在 .poe2-marker-gold，关闭开关即可还原。重启游戏生效。", sec), nil
 	}
 	return "✅ 已还原个人定位标记为原来的橙色（重启游戏生效）", nil
+}
+
+// ── 个人定位放大（只改 MyPlayer 的 MinimapIconRadius / LargemapIconRadius：1 → 2）──
+
+type MarkerSizeInfo struct {
+	Applied   bool   `json:"applied"`
+	State     string `json:"state"`
+	HasBackup bool   `json:"hasBackup"`
+	Bundle    string `json:"bundle"`
+	BackupDir string `json:"backupDir"`
+	Running   bool   `json:"running"`
+	ToolsOK   bool   `json:"toolsOK"`
+	Error     string `json:"error,omitempty"`
+}
+
+func (s *Svc) runMarkerSizeTool(cmd string) (map[string]any, error) {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return nil, errors.New("还没有找到游戏目录")
+	}
+	root := toolsRoot()
+	if root == "" {
+		return nil, errors.New("找不到汉化工具目录（tools/patch_marker_size.py 与 lib/libooz.dylib）")
+	}
+	script := filepath.Join(root, "tools/patch_marker_size.py")
+	if !fileExists(script) {
+		return nil, errors.New("缺少 tools/patch_marker_size.py，请更新助手")
+	}
+	if !fileExists(filepath.Join(root, "lib/libooz.dylib")) {
+		return nil, errors.New("缺少 lib/libooz.dylib")
+	}
+	if msg := envProblem(false); msg != "" {
+		return nil, errors.New(msg)
+	}
+	c := exec.Command(python(), "-I", script, cmd, g)
+	c.Dir = root
+	var se bytes.Buffer
+	c.Stderr = &se
+	out, err := c.Output()
+	if err != nil {
+		msg := strings.TrimSpace(se.String())
+		if msg == "" {
+			msg = strings.TrimSpace(string(out))
+		}
+		if msg == "" {
+			msg = err.Error()
+		}
+		var fail map[string]any
+		if json.Unmarshal(out, &fail) == nil {
+			if e, ok := fail["error"].(string); ok && e != "" {
+				return fail, errors.New(e)
+			}
+		}
+		return nil, errors.New(msg)
+	}
+	var res map[string]any
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("解析个人定位大小工具输出失败: %w", err)
+	}
+	if ok, _ := res["ok"].(bool); !ok {
+		if e, ok := res["error"].(string); ok && e != "" {
+			return res, errors.New(e)
+		}
+		return res, errors.New("个人定位大小工具失败")
+	}
+	return res, nil
+}
+
+func (s *Svc) GetMarkerSize() MarkerSizeInfo {
+	info := MarkerSizeInfo{Running: gameRunning(), ToolsOK: toolsRoot() != ""}
+	res, err := s.runMarkerSizeTool("status")
+	if err != nil {
+		info.Error = err.Error()
+		return info
+	}
+	info.Applied, _ = res["applied"].(bool)
+	info.State, _ = res["state"].(string)
+	info.HasBackup, _ = res["hasBackup"].(bool)
+	info.Bundle, _ = res["bundle"].(string)
+	info.BackupDir, _ = res["backupDir"].(string)
+	return info
+}
+
+func (s *Svc) SetMarkerSize(on bool) (string, error) {
+	if gameRunning() {
+		return "", errors.New("请先完全退出《流亡黯道2》再开关个人定位放大")
+	}
+	cmd := "restore"
+	if on {
+		cmd = "apply"
+	}
+	res, err := s.runMarkerSizeTool(cmd)
+	if err != nil {
+		return "", err
+	}
+	if on {
+		sec, _ := res["seconds"].(float64)
+		return fmt.Sprintf("✅ 已把个人定位的半径从 1 改成 2（只改 MyPlayer，耗时 %.1fs）。原分包备份在 .poe2-marker-size，关闭开关即可还原。金色贴图不会被改动。重启游戏生效。半径是否等于显示倍率尚未在游戏里确认。", sec), nil
+	}
+	return "✅ 已还原个人定位半径为原来的 1（重启游戏生效）", nil
 }
 
 var iniToggleAllowlist = map[string]struct {

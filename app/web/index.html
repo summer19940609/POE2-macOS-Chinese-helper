@@ -1480,6 +1480,10 @@
                 <label class="sw"><input type="checkbox" id="iniMarkerGold"><span></span></label>
               </div>
               <div class="opt-tile">
+                <div class="opt-label">个人定位放大<span class="opt-sub">半径 1 → 2 · 可还原</span></div>
+                <label class="sw"><input type="checkbox" id="iniMarkerSize"><span></span></label>
+              </div>
+              <div class="opt-tile">
                 <div class="opt-label">头顶血蓝条<span class="opt-sub">推荐开启</span></div>
                 <label class="sw"><input type="checkbox" id="iniMiniLife"><span></span></label>
               </div>
@@ -2374,6 +2378,7 @@ async function loadEnhance() {
   try { paintIni(await mygo.call("Svc.GetGameIni")); } catch {}
   await loadFullMap();
   await loadMarkerGold();
+  await loadMarkerSize();
 }
 async function applyIniPreset(preset) {
   if (preset === "restore" && !confirm("确定恢复 poe2_production_Config.ini 到初次修改前的备份吗？")) return;
@@ -2447,6 +2452,32 @@ function paintMarkerGold(mg) {
   el.disabled = !!mg.running || !!info.busy || !mg.toolsOK;
   el.title = mg.error || (mg.applied ? "已开启 · 关闭时还原 .poe2-marker-gold 备份" : "把个人定位的橙色叉改成亮金色");
 }
+
+async function loadMarkerSize() {
+  try {
+    const ms = await mygo.call("Svc.GetMarkerSize");
+    paintMarkerSize(ms || {});
+  } catch (e) {
+    paintMarkerSize({ error: e.message, running: !!(info && info.running) });
+  }
+}
+function paintMarkerSize(ms) {
+  const el = $("iniMarkerSize");
+  if (!el) return;
+  el.checked = !!ms.applied;
+  el.disabled = !!ms.running || !!info.busy || !ms.toolsOK;
+  el.title = ms.error || (ms.applied ? "已开启 · 关闭时还原 .poe2-marker-size 备份" : "把个人定位的半径从 1 改成 2");
+}
+$("iniMarkerSize").onchange = async () => {
+  const on = $("iniMarkerSize").checked;
+  try {
+    setLog([await mygo.call("Svc.SetMarkerSize", on)]);
+    await loadMarkerSize();
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+    await loadMarkerSize();
+  }
+};
 $("iniMarkerGold").onchange = async () => {
   const on = $("iniMarkerGold").checked;
   try {
