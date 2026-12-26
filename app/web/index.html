@@ -1439,6 +1439,10 @@
                 <label class="sw"><input type="checkbox" id="iniMapClear"><span></span></label>
               </div>
               <div class="opt-tile">
+                <div class="opt-label">开全图<span class="opt-sub">未探索也显示 · 改着色器 · 有封号风险</span></div>
+                <label class="sw"><input type="checkbox" id="iniFullMap"><span></span></label>
+              </div>
+              <div class="opt-tile">
                 <div class="opt-label">头顶血蓝条<span class="opt-sub">推荐开启</span></div>
                 <label class="sw"><input type="checkbox" id="iniMiniLife"><span></span></label>
               </div>
@@ -2318,6 +2322,7 @@ async function loadEnhance() {
   if (DEMO) return;
   try { paintOpts(await mygo.call("Svc.GetOpts")); } catch {}
   try { paintIni(await mygo.call("Svc.GetGameIni")); } catch {}
+  await loadFullMap();
 }
 async function applyIniPreset(preset) {
   if (preset === "restore" && !confirm("确定恢复 poe2_production_Config.ini 到初次修改前的备份吗？")) return;
@@ -2358,6 +2363,36 @@ $("iniMapClear").onchange = async () => {
   } catch (e) {
     setLog(["❌ " + e.message]);
     await loadEnhance();
+  }
+};
+async function loadFullMap() {
+  try {
+    const fm = await mygo.call("Svc.GetFullMap");
+    paintFullMap(fm || {});
+  } catch (e) {
+    paintFullMap({ error: e.message, running: !!(info && info.running) });
+  }
+}
+function paintFullMap(fm) {
+  const el = $("iniFullMap");
+  if (!el) return;
+  el.checked = !!fm.applied;
+  const locked = !!fm.running || !!info.busy || !fm.toolsOK;
+  el.disabled = locked;
+  el.title = fm.error || (fm.applied ? ("已开启 · 分包 " + (fm.bundle || "?")) : "关闭时还原 .poe2-fullmap 备份");
+}
+$("iniFullMap").onchange = async () => {
+  const on = $("iniFullMap").checked;
+  if (on && !confirm("开启全图会修改游戏小地图着色器，并清除对应 Metal 缓存。可能不符合 GGG 服务条款，有账号风险。确定开启？")) {
+    $("iniFullMap").checked = false;
+    return;
+  }
+  try {
+    setLog([await mygo.call("Svc.SetFullMap", on)]);
+    await loadFullMap();
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+    await loadFullMap();
   }
 };
 for (const [id, key] of [
