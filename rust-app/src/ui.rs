@@ -98,6 +98,10 @@ const AMBER_HEX: u32 = 0xb45309;
 const AMBER_BG_HEX: u32 = 0xfffbeb;
 const AMBER_BORDER_HEX: u32 = 0xfde68a;
 
+const ORANGE_HEX: u32 = 0xc2410c;
+const ORANGE_BG_HEX: u32 = 0xffedd5;
+const ORANGE_BORDER_HEX: u32 = 0xfdba74;
+
 const RED_HEX: u32 = 0xdc2626;
 const PURPLE_BG_HEX: u32 = 0xf3e8ff;
 const PURPLE_TEXT_HEX: u32 = 0x7e22ce;
@@ -3235,6 +3239,7 @@ impl HelperApp {
                                 )
                                 .children(steps.into_iter().map(|s| {
                                     let checked = self.done_steps.contains(&s.id);
+                                    let main = !s.opt && !s.text.starts_with("（可选）");
                                     let sid = s.id.clone();
                                     let text_col = if checked {
                                         hex(TEXT_MUTED_HEX)
@@ -3272,6 +3277,17 @@ impl HelperApp {
                                                 .when(checked, |d| d.line_through())
                                                 .child(s.text.clone()),
                                         )
+                                        .when(main, |row| {
+                                            row.child(
+                                                Tag::custom(
+                                                    hex(ORANGE_BG_HEX),
+                                                    hex(ORANGE_HEX),
+                                                    hex(ORANGE_BORDER_HEX),
+                                                )
+                                                .small()
+                                                .child("主线"),
+                                            )
+                                        })
                                         .children(s.tags.into_iter().map(|tag| {
                                             let (bg, fg) = match tag.k.as_str() {
                                                 "perm" => (AMBER_BG_HEX, AMBER_HEX),
