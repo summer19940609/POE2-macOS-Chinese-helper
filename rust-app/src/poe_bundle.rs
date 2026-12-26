@@ -199,9 +199,7 @@ impl GgpkReader {
             .seek(SeekFrom::Start(rec.data_off))
             .map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; rec.data_size as usize];
-        self.file
-            .read_exact(&mut buf)
-            .map_err(|e| e.to_string())?;
+        self.file.read_exact(&mut buf).map_err(|e| e.to_string())?;
         Ok(buf)
     }
 }
@@ -234,7 +232,9 @@ impl LooseFs {
     }
 
     fn resolve_in(base: &Path, rel: &str) -> Option<PathBuf> {
-        let direct = rel.split('/').fold(base.to_path_buf(), |p, part| p.join(part));
+        let direct = rel
+            .split('/')
+            .fold(base.to_path_buf(), |p, part| p.join(part));
         if direct.is_file() {
             return Some(direct);
         }
@@ -324,7 +324,12 @@ fn u32_le(b: &[u8], off: usize) -> Result<u32, String> {
     if off + 4 > b.len() {
         return Err("index 索引越界".to_string());
     }
-    Ok(u32::from_le_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]]))
+    Ok(u32::from_le_bytes([
+        b[off],
+        b[off + 1],
+        b[off + 2],
+        b[off + 3],
+    ]))
 }
 
 pub struct IndexHeader {
@@ -373,7 +378,11 @@ pub fn parse_index_header(idx: &[u8]) -> Result<IndexHeader, String> {
 
 /// Linear 20-byte entry lookup directly inside decompressed `_.index.bin`,
 /// avoiding building a 4.9M-entry HashMap (~15 ms in release).
-pub fn lookup_files(idx: &[u8], hdr: &IndexHeader, wanted: &HashSet<u64>) -> HashMap<u64, FileEntry> {
+pub fn lookup_files(
+    idx: &[u8],
+    hdr: &IndexHeader,
+    wanted: &HashSet<u64>,
+) -> HashMap<u64, FileEntry> {
     let mut out = HashMap::with_capacity(wanted.len());
     if wanted.is_empty() {
         return out;
@@ -684,7 +693,12 @@ pub fn read_state_native(dir: &Path) -> (String, String) {
     let ui_path = "metadata/ui/uisettings.xml".to_string();
     let wanted = HashSet::from([hash_path(&base_path), hash_path(&ui_path)]);
     let files = lookup_files(&idx, &hdr, &wanted);
-    let extracted = match extract_many(&mut arc, &hdr, &files, &[base_path.clone(), ui_path.clone()]) {
+    let extracted = match extract_many(
+        &mut arc,
+        &hdr,
+        &files,
+        &[base_path.clone(), ui_path.clone()],
+    ) {
         Ok(m) => m,
         Err(e) => return ("?".to_string(), format!("读取游戏资源包失败：{}", e)),
     };
@@ -726,7 +740,10 @@ pub struct BundleStore {
 }
 
 impl BundleStore {
-    pub fn open_with_index(target: &Path, overlay: Option<&Path>) -> Result<(Self, Vec<u8>), String> {
+    pub fn open_with_index(
+        target: &Path,
+        overlay: Option<&Path>,
+    ) -> Result<(Self, Vec<u8>), String> {
         let mut arc = Archive::open(target, overlay)?;
         let idx_raw = arc.read_file("Bundles2/_.index.bin")?;
         let idx = decompress_bundle(&idx_raw)?;

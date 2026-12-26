@@ -42,7 +42,8 @@ pub fn game_ini_path(g: &Path) -> PathBuf {
     if file_exists(&p) {
         return p;
     }
-    let alt = home_dir().join("Library/Application Support/Path of Exile 2/Preferences/poe2_production_Config.ini");
+    let alt = home_dir()
+        .join("Library/Application Support/Path of Exile 2/Preferences/poe2_production_Config.ini");
     if game_mode(g) == "standalone" && file_exists(&alt) {
         return alt;
     }
@@ -95,9 +96,13 @@ pub fn update_ini_values(raw: &str, updates: &IniMap) -> String {
     }
 
     let flush_missing =
-        |out: &mut Vec<String>, sec: &str, written: &mut BTreeMap<String, BTreeMap<String, bool>>| {
+        |out: &mut Vec<String>,
+         sec: &str,
+         written: &mut BTreeMap<String, BTreeMap<String, bool>>| {
             let Some(kv) = updates.get(sec) else { return };
-            let Some(done_map) = written.get_mut(sec) else { return };
+            let Some(done_map) = written.get_mut(sec) else {
+                return;
+            };
             let mut missing: Vec<&String> = kv
                 .keys()
                 .filter(|k| !done_map.get(*k).copied().unwrap_or(false))
@@ -430,7 +435,10 @@ pub fn set_perf_overlay(g: &Path, compact: bool) -> Result<String, String> {
     edit_game_ini(g, |raw| {
         Ok((
             update_ini_values(raw, &updates),
-            format!("✅ 已切换 F1 性能面板样式：{}（重启游戏生效，按 F1 唤出）", label),
+            format!(
+                "✅ 已切换 F1 性能面板样式：{}（重启游戏生效，按 F1 唤出）",
+                label
+            ),
         ))
     })
 }
@@ -487,7 +495,11 @@ pub fn set_ini_toggle(g: &Path, id: &str, on: bool) -> Result<String, String> {
         "tripleBuf" => ("DISPLAY", "triple_buffering", "三重缓冲"),
         _ => return Err(format!("不支持的配置开关：{}", id)),
     };
-    let (v, state) = if on { ("true", "开启") } else { ("false", "关闭") };
+    let (v, state) = if on {
+        ("true", "开启")
+    } else {
+        ("false", "关闭")
+    };
     let updates = make_map(&[(sec, &[(key, v)])]);
     edit_game_ini(g, |raw| {
         Ok((
@@ -551,7 +563,8 @@ mod tests {
 
     #[test]
     fn map_clear_checks_walkability_alpha_only() {
-        let m_on = parse_ini_map("[UI]\nminimap_geometry_alpha=0.15\nminimap_walkability_alpha=1\n");
+        let m_on =
+            parse_ini_map("[UI]\nminimap_geometry_alpha=0.15\nminimap_walkability_alpha=1\n");
         assert!(map_clear_from_ini(&m_on));
 
         let m_off =

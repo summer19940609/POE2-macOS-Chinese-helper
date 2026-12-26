@@ -1,6 +1,6 @@
 use crate::config::{
-    home_dir, load_app_config, load_game_ver_cache, log_path, save_app_config,
-    save_game_ver_cache, write_atomic, APP_VERSION,
+    home_dir, load_app_config, load_game_ver_cache, log_path, save_app_config, save_game_ver_cache,
+    write_atomic, APP_VERSION,
 };
 use crate::ini::get_game_ini;
 use crate::patcher::{run_patch_and_verify, PatchJobConfig};
@@ -137,9 +137,7 @@ struct BackupMeta {
 pub enum TaskEvent {
     Line(String),
     Cancellable(bool),
-    Finished {
-        done_state: String,
-    },
+    Finished { done_state: String },
 }
 
 pub fn file_exists(p: &Path) -> bool {
@@ -230,8 +228,9 @@ pub fn game_running() -> bool {
         return false;
     };
     let text = String::from_utf8_lossy(&out.stdout);
-    text.lines()
-        .any(|l| Path::new(l.trim()).file_name().and_then(|s| s.to_str()) == Some("Path of Exile 2"))
+    text.lines().any(|l| {
+        Path::new(l.trim()).file_name().and_then(|s| s.to_str()) == Some("Path of Exile 2")
+    })
 }
 
 pub fn tail_lines(s: &str, n: usize) -> Vec<String> {
@@ -466,7 +465,9 @@ fn http_head_last_modified(url: &str, timeout_secs: u64) -> Option<DateTime<Utc>
 }
 
 pub fn format_local_dt(dt: DateTime<Utc>) -> String {
-    dt.with_timezone(&Local).format("%Y-%m-%d %H:%M").to_string()
+    dt.with_timezone(&Local)
+        .format("%Y-%m-%d %H:%M")
+        .to_string()
 }
 
 pub fn format_system_time(st: std::time::SystemTime) -> String {
@@ -588,8 +589,8 @@ fn server_game_ver() -> Result<String, String> {
         .map_err(|e| e.to_string())?
         .next()
         .ok_or_else(|| "无法解析补丁服务器地址".to_string())?;
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(6))
-        .map_err(|e| e.to_string())?;
+    let mut stream =
+        TcpStream::connect_timeout(&addr, Duration::from_secs(6)).map_err(|e| e.to_string())?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(8)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(8)));
     stream.write_all(&[1, 6]).map_err(|e| e.to_string())?;
@@ -779,7 +780,11 @@ fn record_baseline(g: &Path, lang: &str) {
 }
 
 fn or_unknown(s: &str) -> &str {
-    if s.is_empty() { "未知版本" } else { s }
+    if s.is_empty() {
+        "未知版本"
+    } else {
+        s
+    }
 }
 
 pub fn watch_status(g: &Path, state: &str) -> WatchStatus {
@@ -904,11 +909,7 @@ fn is_raw_uncompressed_bundle(p: &Path) -> bool {
     magic == [0xcc, 0x06]
 }
 
-fn steam_backup_files_match_patched(
-    g: &Path,
-    bak_dir: &Path,
-    m: &SteamManifest,
-) -> (bool, String) {
+fn steam_backup_files_match_patched(g: &Path, bak_dir: &Path, m: &SteamManifest) -> (bool, String) {
     for rel in &m.files {
         if !file_exists(&bak_dir.join(rel)) {
             return (false, format!("备份目录缺少 {}", rel));
@@ -961,7 +962,10 @@ fn steam_backup_files_match_patched(
             return (false, format!("{} 不是本工具生成的补丁包", rel));
         }
     }
-    (true, "修改时间与补丁包格式一致（旧版备份兼容检测）".to_string())
+    (
+        true,
+        "修改时间与补丁包格式一致（旧版备份兼容检测）".to_string(),
+    )
 }
 
 pub fn verify_backup(g: &Path) -> BackupInfo {
@@ -1010,10 +1014,8 @@ pub fn verify_backup(g: &Path) -> BackupInfo {
                         Ok(got) if got.eq_ignore_ascii_case(&want.sha256) => {}
                         _ => {
                             ok = false;
-                            info.lines.push(format!(
-                                "❌ {} 指纹与备份记录不一致，备份可能已损坏",
-                                rel
-                            ));
+                            info.lines
+                                .push(format!("❌ {} 指纹与备份记录不一致，备份可能已损坏", rel));
                             return;
                         }
                     }
@@ -1047,8 +1049,9 @@ pub fn verify_backup(g: &Path) -> BackupInfo {
     info.size_mb = total as f64 / 1024.0 / 1024.0;
     info.verified = ok;
     if meta.is_none() {
-        info.lines
-            .push("（旧版备份没有指纹记录，仅校验文件存在与大小；下次汉化时会自动补记）".to_string());
+        info.lines.push(
+            "（旧版备份没有指纹记录，仅校验文件存在与大小；下次汉化时会自动补记）".to_string(),
+        );
     }
     let header = if ok {
         let when = if info.created_at.is_empty() {
@@ -1082,7 +1085,9 @@ fn disk_free_mb(path: &Path) -> Result<u64, String> {
     if fields.len() < 4 {
         return Err("df 输出异常".to_string());
     }
-    let avail_kb: u64 = fields[3].parse().map_err(|e: std::num::ParseIntError| e.to_string())?;
+    let avail_kb: u64 = fields[3]
+        .parse()
+        .map_err(|e: std::num::ParseIntError| e.to_string())?;
     Ok(avail_kb / 1024)
 }
 
@@ -1151,7 +1156,10 @@ pub fn preflight_checks(g: &Path, state: &str) -> Preflight {
                     "数据包位置",
                     false,
                     true,
-                    format!("{} 为空，游戏可能未下载完整，请先在 Steam/官方启动器修复", idx_rel),
+                    format!(
+                        "{} 为空，游戏可能未下载完整，请先在 Steam/官方启动器修复",
+                        idx_rel
+                    ),
                 );
             } else {
                 add(
@@ -1185,7 +1193,12 @@ pub fn preflight_checks(g: &Path, state: &str) -> Preflight {
             true,
             format!("剩余 {} MB，需要至少 {} MB", free, need_mb),
         ),
-        Err(_) => add("磁盘空间", true, false, "无法读取剩余空间，跳过此项".to_string()),
+        Err(_) => add(
+            "磁盘空间",
+            true,
+            false,
+            "无法读取剩余空间，跳过此项".to_string(),
+        ),
     }
     if is_localized(state) {
         let bi = verify_backup(g);
@@ -1223,7 +1236,10 @@ fn preflight_lines(pf: &Preflight) -> Vec<String> {
     if pf.ok {
         lines.push("✅ 预检通过，可以汉化。".to_string());
     } else {
-        lines.push("❌ 预检未通过，已阻止汉化（游戏文件未被改动）。按上面 ❌ 的说明处理后再试。".to_string());
+        lines.push(
+            "❌ 预检未通过，已阻止汉化（游戏文件未被改动）。按上面 ❌ 的说明处理后再试。"
+                .to_string(),
+        );
     }
     lines
 }
@@ -1336,7 +1352,11 @@ pub fn diagnose_logs(g: &Path, state: &str) -> Result<Vec<String>, String> {
                 .captures(last)
                 .map(|c| c[1].to_string())
                 .unwrap_or_else(|| last.clone());
-            out.push(format!("  崩溃报告：共 {} 份，最新为 {}", reports.len(), label));
+            out.push(format!(
+                "  崩溃报告：共 {} 份，最新为 {}",
+                reports.len(),
+                label
+            ));
         }
     }
 
@@ -1345,7 +1365,14 @@ pub fn diagnose_logs(g: &Path, state: &str) -> Result<Vec<String>, String> {
         let perf = if ini.perf_compact { "single" } else { "all" };
         out.push(format!(
             "  画面配置：{}×{} · {} ({}) · 屏幕空间特效={} · F1面板={} · 物品英文={} · 技能英文={}",
-            ini.width, ini.height, ini.upscale, ini.upscale_quality, ini.screenspace, perf, ini.eng_items, ini.eng_skills
+            ini.width,
+            ini.height,
+            ini.upscale,
+            ini.upscale_quality,
+            ini.screenspace,
+            perf,
+            ini.eng_items,
+            ini.eng_skills
         ));
     }
     if let Ok(fs_list) = crate::filters::list_filters(g) {
@@ -1820,7 +1847,8 @@ pub fn run_restore_task(g: PathBuf, emit: impl Fn(TaskEvent) + Send + Sync) {
     let res = if game_mode(&g) == "steam" {
         restore_steam(&g, &emit).map(|_| {
             emit(TaskEvent::Line(
-                "✅ 已还原为英文原版（Steam 版）。现在可以放心在 Steam 中更新或验证游戏文件。".into(),
+                "✅ 已还原为英文原版（Steam 版）。现在可以放心在 Steam 中更新或验证游戏文件。"
+                    .into(),
             ));
         })
     } else {
@@ -1934,8 +1962,12 @@ pub fn launch_game(g: &Path) -> Result<String, String> {
             .spawn()
             .map_err(|e| e.to_string())?;
         return Ok(match st.as_str() {
-            "ZHS" => "已通过 Steam 启动简中版（普通启动不会还原汉化；仅 Steam 更新游戏后需重新一键汉化）",
-            "ZH" => "已通过 Steam 启动繁中版（普通启动不会还原汉化；仅 Steam 更新游戏后需重新一键汉化）",
+            "ZHS" => {
+                "已通过 Steam 启动简中版（普通启动不会还原汉化；仅 Steam 更新游戏后需重新一键汉化）"
+            }
+            "ZH" => {
+                "已通过 Steam 启动繁中版（普通启动不会还原汉化；仅 Steam 更新游戏后需重新一键汉化）"
+            }
             _ => "已通过 Steam 启动游戏（英文原版）",
         }
         .to_string());
@@ -1947,7 +1979,11 @@ pub fn launch_game(g: &Path) -> Result<String, String> {
             .process_group(0)
             .spawn()
             .map_err(|e| e.to_string())?;
-        let label = if st == "ZHS" { "简中版" } else { "繁中版" };
+        let label = if st == "ZHS" {
+            "简中版"
+        } else {
+            "繁中版"
+        };
         Ok(format!(
             "已启动{}：等启动器显示 Connecting… 时，直接点右下角 Launch 进入游戏（不会还原汉化）",
             label

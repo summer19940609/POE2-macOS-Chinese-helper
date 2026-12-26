@@ -194,7 +194,10 @@ pub fn validate_uisettings(text: &str) -> Vec<String> {
             TagKind::Close => match check_stack.pop() {
                 Some(top) if top == it.tag => {}
                 Some(top) => {
-                    problems.push(format!("xml parse error: mismatched </{}> for <{}>", it.tag, top));
+                    problems.push(format!(
+                        "xml parse error: mismatched </{}> for <{}>",
+                        it.tag, top
+                    ));
                     return problems;
                 }
                 None => {

@@ -127,7 +127,9 @@ fn load_dict(text: &str, reverse: bool) -> (HashMap<String, String>, HashMap<cha
                     if let Some(pref) = prefer.get(v) {
                         phrases.insert(v.to_string(), pref.clone());
                     } else {
-                        phrases.entry(v.to_string()).or_insert_with(|| k.to_string());
+                        phrases
+                            .entry(v.to_string())
+                            .or_insert_with(|| k.to_string());
                     }
                 } else if let Some(vc) = v.chars().next() {
                     if let Some(pref) = prefer.get(v) {
@@ -411,11 +413,26 @@ mod tests {
         let conv = OpenCcT2S::new(false);
         let cases = [
             ("流亡黯道 2 · 繁體中文", "流亡黯道 2 · 繁体中文"),
-            ("永凍弩箭、分裂彈藥、冰川瀑布", "永冻弩箭、分裂弹药、冰川瀑布"),
-            ("點擊「一鍵漢化」後自動備份並驗證完整性", "点击「一键汉化」后自动备份并验证完整性"),
-            ("裝備詞綴：+25% 暴擊率與移動速度", "装备词缀：+25% 暴击率与移动速度"),
-            ("發動技能後於乾坤之間產生護盾，什麼時候都能使用", "发动技能后于乾坤之间产生护盾，什么时候都能使用"),
-            ("一目瞭然，這隻怪物已經死了，裏面有神聖石與崇高石", "一目了然，这只怪物已经死了，里面有神圣石与崇高石"),
+            (
+                "永凍弩箭、分裂彈藥、冰川瀑布",
+                "永冻弩箭、分裂弹药、冰川瀑布",
+            ),
+            (
+                "點擊「一鍵漢化」後自動備份並驗證完整性",
+                "点击「一键汉化」后自动备份并验证完整性",
+            ),
+            (
+                "裝備詞綴：+25% 暴擊率與移動速度",
+                "装备词缀：+25% 暴击率与移动速度",
+            ),
+            (
+                "發動技能後於乾坤之間產生護盾，什麼時候都能使用",
+                "发动技能后于乾坤之间产生护盾，什么时候都能使用",
+            ),
+            (
+                "一目瞭然，這隻怪物已經死了，裏面有神聖石與崇高石",
+                "一目了然，这只怪物已经死了，里面有神圣石与崇高石",
+            ),
         ];
         for (src, want) in cases {
             let got = conv.convert(src).unwrap();
@@ -435,7 +452,7 @@ mod tests {
         let conv = OpenCcT2S::new(false);
         let mut dat = vec![1, 0, 0, 0]; // rows=1
         dat.extend_from_slice(&[0xBB; 8]); // var marker
-        // Append binary uint64 whose low 16 bits happens to encode a TC CJK char '龍' (0x9F8D) + 0,0,0
+                                           // Append binary uint64 whose low 16 bits happens to encode a TC CJK char '龍' (0x9F8D) + 0,0,0
         dat.extend_from_slice(&0x9F8Du64.to_le_bytes());
         // Followed by real 1-char string '龍' with 1 trailing zero u16 (total 2 x u16 zeros = 4 bytes)
         dat.extend_from_slice(&0x9F8Du16.to_le_bytes());

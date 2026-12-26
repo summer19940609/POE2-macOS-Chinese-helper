@@ -2,7 +2,7 @@
 name = "poe2zh"
 version = "1.0.61"
 edition = "2021"
-description = "流放之路 2 macOS 汉化助手（原生 Rust / egui 界面）"
+description = "流放之路 2 macOS 汉化助手（原生 Rust / GPUI 界面）"
 
 [[bin]]
 name = "poe2zh"
@@ -14,11 +14,11 @@ lto = "thin"
 strip = true
 
 [dependencies]
+async-channel = "2.5.0"
 chrono = "0.4.46"
-eframe = "0.38.1"
+gpui-kit = "1.1.0"
 libc = "0.2.192"
 regex = "1.13.2"
-rfd = "0.18.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"

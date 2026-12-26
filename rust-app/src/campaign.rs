@@ -67,12 +67,19 @@ pub fn load_campaign_data() -> CampaignData {
     serde_json::from_str(CAMPAIGN_JSON).unwrap_or(CampaignData { acts: Vec::new() })
 }
 
-fn scan_client_tail(tail: &str) -> Option<(Option<(usize, String, String, String)>, Option<(usize, String, String)>)> {
+fn scan_client_tail(
+    tail: &str,
+) -> Option<(
+    Option<(usize, String, String, String)>,
+    Option<(usize, String, String)>,
+)> {
     static RE_GEN: OnceLock<Regex> = OnceLock::new();
     static RE_LOAD: OnceLock<Regex> = OnceLock::new();
     let re_gen = RE_GEN.get_or_init(|| {
-        Regex::new(r#"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) .*Generating level (\d+) area "([^"]+)""#)
-            .unwrap()
+        Regex::new(
+            r#"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) .*Generating level (\d+) area "([^"]+)""#,
+        )
+        .unwrap()
     });
     let re_load = RE_LOAD.get_or_init(|| {
         Regex::new(r#"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) .*\[LOADING SCREEN\] \(([^)]+)\)"#)

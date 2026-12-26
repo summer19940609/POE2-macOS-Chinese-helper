@@ -133,7 +133,11 @@ fn read_dat_str(var: &[u8], ptr: u64, utf32: bool) -> Option<String> {
     }
 }
 
-fn get_table(store: &mut BundleStore, idx: &[u8], path: &str) -> Result<Option<(Vec<u8>, bool)>, String> {
+fn get_table(
+    store: &mut BundleStore,
+    idx: &[u8],
+    path: &str,
+) -> Result<Option<(Vec<u8>, bool)>, String> {
     if let Some(raw) = store.get_with_idx(idx, path)? {
         return Ok(Some((raw, path.to_ascii_lowercase().ends_with(".datcl64"))));
     }
@@ -186,7 +190,11 @@ fn load_tables(g: &Path) -> Result<FilterTables, String> {
     let (br, bw, bf, bv) = split_dat(&live_base_raw)?;
 
     for r in 0..br {
-        let ptr = u64::from_le_bytes(bf[r * bw + BASE_NAME_OFF..r * bw + BASE_NAME_OFF + 8].try_into().unwrap());
+        let ptr = u64::from_le_bytes(
+            bf[r * bw + BASE_NAME_OFF..r * bw + BASE_NAME_OFF + 8]
+                .try_into()
+                .unwrap(),
+        );
         if read_dat_str(bv, ptr, live_base_u32).as_deref() == Some("Gold") {
             return Ok(FilterTables {
                 lang: "en".to_string(),
@@ -233,28 +241,48 @@ fn load_tables(g: &Path) -> Result<FilterTables, String> {
     let (lmr, lmw, lmf, lmv) = split_dat(&live_mod_raw)?;
 
     if (ebr, ebw) != (br, bw) {
-        return Err(format!("baseitemtypes shape mismatch en=({},{}) live=({},{})", ebr, ebw, br, bw));
+        return Err(format!(
+            "baseitemtypes shape mismatch en=({},{}) live=({},{})",
+            ebr, ebw, br, bw
+        ));
     }
     if (ecr, ecw) != (lcr, lcw) {
-        return Err(format!("itemclasses shape mismatch en=({},{}) live=({},{})", ecr, ecw, lcr, lcw));
+        return Err(format!(
+            "itemclasses shape mismatch en=({},{}) live=({},{})",
+            ecr, ecw, lcr, lcw
+        ));
     }
     if (emr, emw) != (lmr, lmw) {
-        return Err(format!("mods shape mismatch en=({},{}) live=({},{})", emr, emw, lmr, lmw));
+        return Err(format!(
+            "mods shape mismatch en=({},{}) live=({},{})",
+            emr, emw, lmr, lmw
+        ));
     }
 
     let mut cls_exact: HashMap<String, Vec<String>> = HashMap::new();
     let mut cls_rows = Vec::with_capacity(ecr);
     let mut found_quest = false;
     for r in 0..ecr {
-        let ep = u64::from_le_bytes(ecf[r * ecw + CLASS_NAME_OFF..r * ecw + CLASS_NAME_OFF + 8].try_into().unwrap());
-        let lp = u64::from_le_bytes(lcf[r * lcw + CLASS_NAME_OFF..r * lcw + CLASS_NAME_OFF + 8].try_into().unwrap());
+        let ep = u64::from_le_bytes(
+            ecf[r * ecw + CLASS_NAME_OFF..r * ecw + CLASS_NAME_OFF + 8]
+                .try_into()
+                .unwrap(),
+        );
+        let lp = u64::from_le_bytes(
+            lcf[r * lcw + CLASS_NAME_OFF..r * lcw + CLASS_NAME_OFF + 8]
+                .try_into()
+                .unwrap(),
+        );
         let es = read_dat_str(ecv, ep, en_cls_u32).unwrap_or_default();
         let ls = read_dat_str(lcv, lp, live_cls_u32).unwrap_or_default();
         if es == "Quest Items" {
             found_quest = true;
         }
         if !es.is_empty() && !ls.is_empty() {
-            cls_exact.entry(es.to_ascii_lowercase()).or_default().push(ls.clone());
+            cls_exact
+                .entry(es.to_ascii_lowercase())
+                .or_default()
+                .push(ls.clone());
             cls_rows.push((r, es, ls));
         }
     }
@@ -267,9 +295,21 @@ fn load_tables(g: &Path) -> Result<FilterTables, String> {
     let mut found_gold = false;
     let mut gold_live = String::new();
     for r in 0..ebr {
-        let ep = u64::from_le_bytes(ebf[r * ebw + BASE_NAME_OFF..r * ebw + BASE_NAME_OFF + 8].try_into().unwrap());
-        let lp = u64::from_le_bytes(bf[r * bw + BASE_NAME_OFF..r * bw + BASE_NAME_OFF + 8].try_into().unwrap());
-        let fk = u64::from_le_bytes(ebf[r * ebw + BASE_CLASS_FK_OFF..r * ebw + BASE_CLASS_FK_OFF + 8].try_into().unwrap());
+        let ep = u64::from_le_bytes(
+            ebf[r * ebw + BASE_NAME_OFF..r * ebw + BASE_NAME_OFF + 8]
+                .try_into()
+                .unwrap(),
+        );
+        let lp = u64::from_le_bytes(
+            bf[r * bw + BASE_NAME_OFF..r * bw + BASE_NAME_OFF + 8]
+                .try_into()
+                .unwrap(),
+        );
+        let fk = u64::from_le_bytes(
+            ebf[r * ebw + BASE_CLASS_FK_OFF..r * ebw + BASE_CLASS_FK_OFF + 8]
+                .try_into()
+                .unwrap(),
+        );
         let es = read_dat_str(ebv, ep, en_base_u32).unwrap_or_default();
         let ls = read_dat_str(bv, lp, live_base_u32).unwrap_or_default();
         if es == "Gold" {
@@ -277,26 +317,42 @@ fn load_tables(g: &Path) -> Result<FilterTables, String> {
             gold_live = ls.clone();
         }
         if !es.is_empty() && !ls.is_empty() {
-            base_exact.entry(es.to_ascii_lowercase()).or_default().push(ls.clone());
+            base_exact
+                .entry(es.to_ascii_lowercase())
+                .or_default()
+                .push(ls.clone());
             base_rows.push((fk, es, ls));
         }
     }
     if !found_gold {
-        return Err("baseitemtypes sentinel 'Gold' not found at offset 32 (no English backup?)".into());
+        return Err(
+            "baseitemtypes sentinel 'Gold' not found at offset 32 (no English backup?)".into(),
+        );
     }
 
     let mut mod_exact: HashMap<String, Vec<String>> = HashMap::new();
     let mut found_merc = false;
     for r in 0..emr {
-        let ep = u64::from_le_bytes(emf[r * emw + MOD_NAME_OFF..r * emw + MOD_NAME_OFF + 8].try_into().unwrap());
-        let lp = u64::from_le_bytes(lmf[r * lmw + MOD_NAME_OFF..r * lmw + MOD_NAME_OFF + 8].try_into().unwrap());
+        let ep = u64::from_le_bytes(
+            emf[r * emw + MOD_NAME_OFF..r * emw + MOD_NAME_OFF + 8]
+                .try_into()
+                .unwrap(),
+        );
+        let lp = u64::from_le_bytes(
+            lmf[r * lmw + MOD_NAME_OFF..r * lmw + MOD_NAME_OFF + 8]
+                .try_into()
+                .unwrap(),
+        );
         let es = read_dat_str(emv, ep, en_mod_u32).unwrap_or_default();
         let ls = read_dat_str(lmv, lp, live_mod_u32).unwrap_or_default();
         if es == "Merciless" {
             found_merc = true;
         }
         if !es.is_empty() && !ls.is_empty() {
-            mod_exact.entry(es.to_ascii_lowercase()).or_default().push(ls);
+            mod_exact
+                .entry(es.to_ascii_lowercase())
+                .or_default()
+                .push(ls);
         }
     }
     if !found_merc {
@@ -349,7 +405,8 @@ fn split_lines_keep_ends(text: &str) -> Vec<&str> {
 fn parse_rule_line(line: &str) -> (&str, &str, String, Vec<String>, &str, &str, &str) {
     static RE_OP: OnceLock<Regex> = OnceLock::new();
     static RE_QUOTED: OnceLock<Regex> = OnceLock::new();
-    let re_op = RE_OP.get_or_init(|| Regex::new(r"^((?:==|=|!=|<=|>=|<|>|!)(?:\s*\d+)?)\s*(.*)$").unwrap());
+    let re_op =
+        RE_OP.get_or_init(|| Regex::new(r"^((?:==|=|!=|<=|>=|<|>|!)(?:\s*\d+)?)\s*(.*)$").unwrap());
     let re_q = RE_QUOTED.get_or_init(|| Regex::new(r#""([^"]*)""#).unwrap());
 
     let (body, nl) = if let Some(b) = line.strip_suffix("\r\n") {
@@ -408,7 +465,11 @@ fn quote_list(items: &[String]) -> String {
         .join(" ")
 }
 
-fn resolve_class_ids(cls_rows: &[(usize, String, String)], op: &str, tokens: &[String]) -> HashSet<u64> {
+fn resolve_class_ids(
+    cls_rows: &[(usize, String, String)],
+    op: &str,
+    tokens: &[String],
+) -> HashSet<u64> {
     let lows: Vec<String> = tokens.iter().map(|t| t.to_ascii_lowercase()).collect();
     let mut ids = HashSet::new();
     for (r, es, _) in cls_rows {
@@ -540,7 +601,10 @@ fn translate_filter_text(text: &str, tbl: &FilterTables) -> (String, FilterTrans
                                 tbl.base_rows
                                     .iter()
                                     .filter(|(fk, es, _)| {
-                                        block_cls_ids.as_ref().map(|s| s.contains(fk)).unwrap_or(true)
+                                        block_cls_ids
+                                            .as_ref()
+                                            .map(|s| s.contains(fk))
+                                            .unwrap_or(true)
                                             && es.to_ascii_lowercase().contains(&tl)
                                     })
                                     .map(|(_, _, ls)| ls.clone()),
@@ -571,7 +635,12 @@ fn translate_filter_text(text: &str, tbl: &FilterTables) -> (String, FilterTrans
                 "HasExplicitMod" => {
                     let vowel_cnt = tokens
                         .iter()
-                        .filter(|t| matches!(t.to_ascii_lowercase().as_str(), "a" | "e" | "i" | "o" | "u" | "y"))
+                        .filter(|t| {
+                            matches!(
+                                t.to_ascii_lowercase().as_str(),
+                                "a" | "e" | "i" | "o" | "u" | "y"
+                            )
+                        })
                         .count();
                     if tokens.len() >= 4 && vowel_cnt == tokens.len() {
                         new_tokens = CJK_MOD_WILDCARDS.iter().map(|s| (*s).to_string()).collect();
@@ -642,7 +711,10 @@ fn format_translate_msg(prefix: &str, name: &str, st: &FilterTranslateStats) -> 
     let mut msg = format!("{}{}", prefix, name);
     if st.lang == "sc" || st.lang == "tw" {
         let lang_name = if st.lang == "tw" { "繁中" } else { "简中" };
-        msg.push_str(&format!("（已自动适配{}，转换 {} 行", lang_name, st.changed_lines));
+        msg.push_str(&format!(
+            "（已自动适配{}，转换 {} 行",
+            lang_name, st.changed_lines
+        ));
         if !st.unresolved.is_empty() {
             msg.push_str(&format!("，{} 项未匹配", st.unresolved.len()));
         }
@@ -672,7 +744,11 @@ pub fn list_filters(g: &Path) -> Result<Vec<FilterItem>, String> {
         if !meta.is_file() {
             continue;
         }
-        let mod_time = meta.modified().ok().map(format_system_time).unwrap_or_default();
+        let mod_time = meta
+            .modified()
+            .ok()
+            .map(format_system_time)
+            .unwrap_or_default();
         out.push(FilterItem {
             name,
             size: meta.len(),
@@ -754,7 +830,11 @@ pub fn translate_filter(g: &Path, name: &str) -> Result<String, String> {
         let _ = fs::remove_file(&tmp_out);
         e.to_string()
     })?;
-    Ok(format_translate_msg("✅ 已生成适配过滤器：", &final_name, &tr))
+    Ok(format_translate_msg(
+        "✅ 已生成适配过滤器：",
+        &final_name,
+        &tr,
+    ))
 }
 
 pub fn delete_filter(g: &Path, name: &str) -> Result<(), String> {
@@ -923,10 +1003,7 @@ mod tests {
             lang: "sc".to_string(),
             cls_exact: HashMap::from([("rings".to_string(), vec!["戒指".to_string()])]),
             cls_rows: vec![(5, "Rings".to_string(), "戒指".to_string())],
-            base_exact: HashMap::from([(
-                "gold".to_string(),
-                vec!["金币".to_string()],
-            )]),
+            base_exact: HashMap::from([("gold".to_string(), vec!["金币".to_string()])]),
             base_rows: vec![
                 (5, "Ruby Ring".to_string(), "红玉戒指".to_string()),
                 (9, "Gold".to_string(), "金币".to_string()),

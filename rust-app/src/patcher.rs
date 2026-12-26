@@ -246,11 +246,9 @@ fn fix_dat(
         }
         let slice = &units[idx..j];
         let has_cjk = slice.iter().any(|&u| (0x4E00..=0x9FFF).contains(&u));
-        let has_punct = slice.iter().any(|&u| {
-            char::from_u32(u as u32)
-                .and_then(punct_swap)
-                .is_some()
-        });
+        let has_punct = slice
+            .iter()
+            .any(|&u| char::from_u32(u as u32).and_then(punct_swap).is_some());
         if has_cjk && has_punct && slice.iter().all(|&u| is_valid_dat_text_u16(u)) {
             let seg = String::from_utf16_lossy(slice);
             let (fixed, c) = fix_text(&seg);
@@ -483,8 +481,9 @@ fn patch_uisettings(
             );
             static RE_TC: OnceLock<Regex> = OnceLock::new();
             static RE_FB: OnceLock<Regex> = OnceLock::new();
-            let re_tc = RE_TC
-                .get_or_init(|| Regex::new(r#"(<InstalledFont\b[^>]*\bid="NotoSansCJKTC"[^>]*/>)"#).unwrap());
+            let re_tc = RE_TC.get_or_init(|| {
+                Regex::new(r#"(<InstalledFont\b[^>]*\bid="NotoSansCJKTC"[^>]*/>)"#).unwrap()
+            });
             let re_fb = RE_FB.get_or_init(|| Regex::new(r"(<FallbackFont\b)").unwrap());
             if re_tc.is_match(&new_ui) {
                 let rep = format!("$1\r\n\t{}", inst_sc);
@@ -512,8 +511,9 @@ fn patch_uisettings(
             })
             .into_owned();
 
-        let re_tf = RE_TF
-            .get_or_init(|| Regex::new(r#"(<Font\b[^>]*\btypeface=")Noto Sans CJK TC(")"#).unwrap());
+        let re_tf = RE_TF.get_or_init(|| {
+            Regex::new(r#"(<Font\b[^>]*\btypeface=")Noto Sans CJK TC(")"#).unwrap()
+        });
         new_ui = re_tf
             .replace_all(&new_ui, "${1}Noto Sans SC${2}")
             .into_owned();
@@ -716,7 +716,10 @@ pub fn run_patch_and_verify(
             csd_count += 1;
         }
     }
-    logger.log(format!("csd files: {} blocks swapped: {}", csd_count, tot_sw));
+    logger.log(format!(
+        "csd files: {} blocks swapped: {}",
+        csd_count, tot_sw
+    ));
     let total_mb: f64 = patched.values().map(Vec::len).sum::<usize>() as f64 / 1e6;
     logger.log(format!(
         "total patched files: {} bytes: {:.1} MB",
@@ -805,9 +808,7 @@ pub fn run_patch_and_verify(
                 }
             }
         }
-        host_name = best
-            .ok_or("找不到可作为宿主的本地 Bundles2 分包")?
-            .0;
+        host_name = best.ok_or("找不到可作为宿主的本地 Bundles2 分包")?.0;
     }
     logger.log(format!("host bundle: {}", host_name));
 
@@ -889,7 +890,11 @@ pub fn run_patch_and_verify(
     } else {
         // Standalone GGPK write phase: append FILE records and update PDIR pointers + hashes
         drop(arc);
-        write_ggpk_targets(&cfg.target, &[(&host_rel, &new_host), (&index_rel, &new_index)], &mut logger)?;
+        write_ggpk_targets(
+            &cfg.target,
+            &[(&host_rel, &new_host), (&index_rel, &new_index)],
+            &mut logger,
+        )?;
     }
 
     // ── Built-in Verification Phase (writes OVERALL: PASS to log) ──
@@ -953,7 +958,8 @@ fn write_ggpk_targets(
         let (ref parent, sel_idx) = chain[chain.len() - 2];
         let ep = parent.ents_pos + 12 * sel_idx as u64 + 4;
         wf.seek(SeekFrom::Start(ep)).map_err(|e| e.to_string())?;
-        wf.write_all(&pos.to_le_bytes()).map_err(|e| e.to_string())?;
+        wf.write_all(&pos.to_le_bytes())
+            .map_err(|e| e.to_string())?;
         logger.log(format!(
             "wrote {} at {} size {}",
             k,
@@ -1047,7 +1053,10 @@ fn verify_patched_output(
     let paths_same = new_idx[new_hdr.reps_start..] == old_idx[orig_old_hdr.reps_start..];
     check(
         paths_same,
-        &format!("path directory byte-identical ({} files)", new_hdr.files_count),
+        &format!(
+            "path directory byte-identical ({} files)",
+            new_hdr.files_count
+        ),
         logger,
     );
     check(
@@ -1087,7 +1096,8 @@ fn verify_patched_output(
             let rb = u32::from_le_bytes([orig_tw[0], orig_tw[1], orig_tw[2], orig_tw[3]]) as usize;
             let ma = orig_en.windows(8).position(|w| w == [0xBB; 8]).unwrap_or(0);
             let mb = orig_tw.windows(8).position(|w| w == [0xBB; 8]).unwrap_or(0);
-            if ra != rb || (ma.saturating_sub(4) / ra.max(1)) != (mb.saturating_sub(4) / rb.max(1)) {
+            if ra != rb || (ma.saturating_sub(4) / ra.max(1)) != (mb.saturating_sub(4) / rb.max(1))
+            {
                 skipped_lag += 1;
                 continue;
             }
@@ -1112,7 +1122,10 @@ fn verify_patched_output(
             && opts.mark_main_quests
             && (low_en == "data/balance/quest.datc64" || low_en == "data/balance/quest.datcl64")
         {
-            let mi = expected.windows(8).position(|w| w == [0xBB; 8]).unwrap_or(0);
+            let mi = expected
+                .windows(8)
+                .position(|w| w == [0xBB; 8])
+                .unwrap_or(0);
             if c.len() < expected.len() || c[mi + 8..expected.len()] != expected[mi + 8..] {
                 mq_ok = false;
                 bad_tables += 1;
@@ -1140,8 +1153,10 @@ fn verify_patched_output(
                             if (k - vstart) % 4 != 0 {
                                 bad_ptr += 1;
                             } else {
-                                let prev_z = k < vstart + 4 || &orig_tw[k - 4..k] == b"\x00\x00\x00\x00";
-                                let next_z = k + 8 > orig_tw.len() || &orig_tw[k + 4..k + 8] == b"\x00\x00\x00\x00";
+                                let prev_z =
+                                    k < vstart + 4 || &orig_tw[k - 4..k] == b"\x00\x00\x00\x00";
+                                let next_z = k + 8 > orig_tw.len()
+                                    || &orig_tw[k + 4..k + 8] == b"\x00\x00\x00\x00";
                                 if prev_z && next_z {
                                     bad_ptr += 1;
                                 }
@@ -1150,7 +1165,8 @@ fn verify_patched_output(
                             let prev_z = k < vstart + 2 || &orig_tw[k - 2..k] == b"\x00\x00";
                             if prev_z
                                 && ((k + 8 <= orig_tw.len() && &orig_tw[k + 2..k + 8] == &[0u8; 6])
-                                    || (k + 8 <= orig_tw.len() && &orig_tw[k + 3..k + 8] == &[0u8; 5]))
+                                    || (k + 8 <= orig_tw.len()
+                                        && &orig_tw[k + 3..k + 8] == &[0u8; 5]))
                             {
                                 bad_ptr += 1;
                             }
@@ -1191,7 +1207,10 @@ fn verify_patched_output(
     if cfg.sc_mode {
         check(
             bad_ptr == 0,
-            &format!("0 corrupted uint64/uint32 pointers across all tables (bad={})", bad_ptr),
+            &format!(
+                "0 corrupted uint64/uint32 pointers across all tables (bad={})",
+                bad_ptr
+            ),
             logger,
         );
         if opts.mark_main_quests {
@@ -1234,7 +1253,8 @@ fn verify_patched_output(
             logger,
         );
         check(
-            ui_txt.contains(r#"id="NotoSansCJKTC""#) && ui_txt.contains("Noto Sans SC,Noto Sans CJK TC"),
+            ui_txt.contains(r#"id="NotoSansCJKTC""#)
+                && ui_txt.contains("Noto Sans SC,Noto Sans CJK TC"),
             "uisettings.xml keeps Noto Sans CJK TC as fallback",
             logger,
         );
@@ -1290,7 +1310,10 @@ fn verify_patched_output(
     let mut compared = 0usize;
     let mut diffs = 0usize;
     for (bi, ents) in chosen {
-        let rel = format!("Bundles2/{}.bundle.bin", orig_old_hdr.bundles[bi as usize].name);
+        let rel = format!(
+            "Bundles2/{}.bundle.bin",
+            orig_old_hdr.bundles[bi as usize].name
+        );
         let ob = decompress_bundle(&old_arc.read_file(&rel)?)?;
         let nb = decompress_bundle(&new_arc.read_file(&rel)?)?;
         for e in ents.iter().take(64) {
@@ -1306,7 +1329,10 @@ fn verify_patched_output(
     }
     check(
         diffs == 0 && compared >= 10,
-        &format!("{} random untouched slices byte-identical to backup", compared),
+        &format!(
+            "{} random untouched slices byte-identical to backup",
+            compared
+        ),
         logger,
     );
 
@@ -1345,10 +1371,7 @@ mod tests {
 
     #[test]
     fn fix_text_swaps_punctuation_and_balances_pairs() {
-        assert_eq!(
-            fix_text("ABC：值（100）").0,
-            "ABC:值(100)"
-        );
+        assert_eq!(fix_text("ABC：值（100）").0, "ABC:值(100)");
         // Does not touch pure Chinese without preceding ASCII
         assert_eq!(fix_text("中文：正常").1, 0);
         // Skips markup tags so ASCII inside tags doesn't swap outside unless closing tag preceded by ASCII?
@@ -1361,7 +1384,7 @@ mod tests {
     fn mark_main_quests_appends_stars_on_type_zero_only() {
         let mut dat = Vec::new();
         dat.extend_from_slice(&2u32.to_le_bytes()); // rows = 2
-        // Row width 40 bytes each; row 0 type=0 (main), row 1 type=1 (side)
+                                                    // Row width 40 bytes each; row 0 type=0 (main), row 1 type=1 (side)
         let mut row0 = vec![0u8; 40];
         row0[0..8].copy_from_slice(&8u64.to_le_bytes()); // id ptr -> "Q1"
         row0[12..20].copy_from_slice(&16u64.to_le_bytes()); // name ptr -> "主线"
@@ -1383,5 +1406,37 @@ mod tests {
         let text = decode_utf16le(&out[out.windows(8).position(|w| w == [0xBB; 8]).unwrap() + 8..]);
         assert!(text.contains("★★主线"));
         assert!(!text.contains("★★支线"));
+    }
+
+    #[test]
+    #[ignore]
+    fn readonly_live_steam_patch_verify_dryrun() {
+        let g = Path::new("/Volumes/XNJ/SteamLibrary/steamapps/common/Path of Exile 2");
+        if !g.join("Bundles2/_.index.bin").is_file() {
+            return;
+        }
+        let target = g.join(".poe2zh.dryrun.patchtest");
+        let log_file = std::env::temp_dir().join("poe2zh_dryrun.log");
+        let _ = fs::remove_dir_all(&target);
+        let _ = fs::remove_file(&log_file);
+        let cfg = PatchJobConfig {
+            steam_mode: true,
+            game_dir: g.to_path_buf(),
+            target: target.clone(),
+            source_overlay: None,
+            sc_mode: true,
+            opts: PatchOpts::default(),
+        };
+        let cancel = AtomicBool::new(false);
+        let res = run_patch_and_verify(&cfg, &log_file, &|s| eprintln!("  {}", s), &cancel);
+        let log_txt = fs::read_to_string(&log_file).unwrap_or_default();
+        let _ = fs::remove_dir_all(&target);
+        let _ = fs::remove_file(&log_file);
+        assert!(res.is_ok(), "dryrun failed: {:?}\n{}", res, log_txt);
+        assert!(
+            log_txt.contains("OVERALL: PASS"),
+            "missing OVERALL: PASS:\n{}",
+            log_txt
+        );
     }
 }

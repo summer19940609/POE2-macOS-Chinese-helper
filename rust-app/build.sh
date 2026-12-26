@@ -1,5 +1,5 @@
 #!/bin/bash
-# 编译并打包纯原生 Rust/egui 版「流放之路2汉化助手.app」到 rust-app/build/
+# 编译并打包纯原生 Rust/GPUI 版「流放之路2汉化助手.app」到 rust-app/build/
 # 所有补丁/解压/繁转简/过滤器引擎已原生静态编入 poe2zh 二进制，无需携带 Python 脚本或外部 dylib。
 set -euo pipefail
 cd "$(dirname "$0")"

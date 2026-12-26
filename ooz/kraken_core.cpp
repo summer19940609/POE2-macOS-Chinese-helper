@@ -452,7 +452,7 @@ KrakenDecoder *Kraken_Create() {
   size_t scratch_size = 0x6C000;
   size_t memory_needed = sizeof(KrakenDecoder) + scratch_size;
   KrakenDecoder *dec = (KrakenDecoder*)MallocAligned(memory_needed, 16);
-  memset(dec, 0, sizeof(KrakenDecoder));
+  memset(dec, 0, memory_needed);
   dec->scratch_size = scratch_size;
   dec->scratch = (byte*)(dec + 1);
   return dec;
@@ -1384,7 +1384,7 @@ int Kraken_DecodeMultiArray(const uint8 *src, const uint8 *src_end,
  
   if (Q & 0x8000) {
     int size_out;
-    int n = Kraken_DecodeBytes(&interval_indexes, src, src_end, &size_out, num_indexes, false, scratch_cur, scratch_end);
+    int n = Kraken_DecodeBytes(&interval_indexes, src, src_end, &size_out, num_indexes, true, scratch_cur, scratch_end);
     if (n < 0 || size_out != num_indexes)
       return -1;
     src += n;

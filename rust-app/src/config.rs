@@ -60,23 +60,59 @@ pub struct AppConfig {
     pub opts: PatchOpts,
     #[serde(rename = "LastLang", default, skip_serializing_if = "String::is_empty")]
     pub last_lang: String,
-    #[serde(rename = "LastBuild", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "LastBuild",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub last_build: String,
-    #[serde(rename = "LastIndexSig", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "LastIndexSig",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub last_index_sig: String,
-    #[serde(rename = "LastLocalizedAt", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "LastLocalizedAt",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub last_localized_at: String,
-    #[serde(rename = "NSFilterTag", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "NSFilterTag",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub ns_filter_tag: String,
-    #[serde(rename = "NSFilterDate", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "NSFilterDate",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub ns_filter_date: String,
-    #[serde(rename = "NSFilterTier", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "NSFilterTier",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub ns_filter_tier: String,
-    #[serde(rename = "NSRemoteTag", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "NSRemoteTag",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub ns_remote_tag: String,
-    #[serde(rename = "NSRemoteDate", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "NSRemoteDate",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub ns_remote_date: String,
-    #[serde(rename = "NSRemoteChecked", default, skip_serializing_if = "String::is_empty")]
+    #[serde(
+        rename = "NSRemoteChecked",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
     pub ns_remote_checked: String,
 }
 
