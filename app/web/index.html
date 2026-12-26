@@ -857,6 +857,39 @@
     margin-top: 6px;
     border-top: 1px dashed var(--border);
   }
+  .map-alpha-row { margin-top: 8px; padding-top: 8px; }
+  .alpha-inputs {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+  .alpha-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .alpha-field input {
+    width: 52px;
+    height: 26px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font: 500 11.5px/1 var(--mono);
+    padding: 0 6px;
+    text-align: center;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .alpha-field input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+  }
+  .alpha-field input:disabled { opacity: .45; cursor: not-allowed; }
   .opt-label { font-size: 12px; font-weight: 550; color: var(--ink); line-height: 1.3; min-width: 0; }
   .opt-sub { display: block; font-size: 10.5px; font-weight: 400; color: var(--ink-3); margin-top: 1px; }
   .sw {
@@ -1435,7 +1468,7 @@
                 <label class="sw"><input type="checkbox" id="iniPerfCompact"><span></span></label>
               </div>
               <div class="opt-tile">
-                <div class="opt-label">高对比 Tab 地图<span class="opt-sub">轮廓 1 / 底色 1</span></div>
+                <div class="opt-label">高对比 Tab 地图<span class="opt-sub" id="iniMapSub">轮廓 1 / 底色 0.15</span></div>
                 <label class="sw"><input type="checkbox" id="iniMapClear"><span></span></label>
               </div>
               <div class="opt-tile">
@@ -1469,6 +1502,14 @@
               <div class="opt-tile">
                 <div class="opt-label">三重缓冲<span class="opt-sub">推荐开启（默认）· 防卡顿</span></div>
                 <label class="sw"><input type="checkbox" id="iniTripleBuf"><span></span></label>
+              </div>
+            </div>
+            <div class="opt-row map-alpha-row">
+              <div class="opt-label">Tab 地图参数<span class="opt-sub">0–1 · 推荐 1 / 0.15</span></div>
+              <div class="alpha-inputs">
+                <label class="alpha-field">透明度<input type="number" id="iniMapGeo" min="0" max="1" step="0.05" value="1" aria-label="Tab 地图轮廓透明度"></label>
+                <label class="alpha-field">底色<input type="number" id="iniMapWalk" min="0" max="1" step="0.05" value="0.15" aria-label="Tab 地图底色透明度"></label>
+                <button type="button" class="btn xs" id="iniMapApply">应用</button>
               </div>
             </div>
           </div>
@@ -2300,7 +2341,7 @@ function paintIni(ini) {
   setSelectedPreset(detectPreset(ini));
   if (!ini || !ini.exists) {
     sum.textContent = "未找到 poe2_production_Config.ini（请先启动过一次游戏）";
-    for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniMiniLife", "iniLifeLv", "iniSockets", "iniAuras", "iniMuteBg", "iniTripleBuf", "iniQolRec", "preM4", "preFps60", "pre2k", "preRestore"]) $(id).disabled = true;
+    for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniMapGeo", "iniMapWalk", "iniMapApply", "iniMiniLife", "iniLifeLv", "iniSockets", "iniAuras", "iniMuteBg", "iniTripleBuf", "iniQolRec", "preM4", "preFps60", "pre2k", "preRestore"]) $(id).disabled = true;
     return;
   }
   const locked = !!ini.running || !!info.busy;
@@ -2308,13 +2349,18 @@ function paintIni(ini) {
   $("iniEngSkills").checked = !!ini.engSkills;
   $("iniPerfCompact").checked = !!ini.perfCompact;
   $("iniMapClear").checked = !!ini.mapClear;
+  const geoVal = ini.mapGeoAlpha || "1";
+  const walkVal = ini.mapWalkAlpha || "0.15";
+  $("iniMapGeo").value = geoVal;
+  $("iniMapWalk").value = walkVal;
+  $("iniMapSub").textContent = `轮廓 ${geoVal} / 底色 ${walkVal}`;
   $("iniMiniLife").checked = !!ini.miniLifeBar;
   $("iniLifeLv").checked = !!ini.lifeLevels;
   $("iniSockets").checked = !!ini.alwaysSockets;
   $("iniAuras").checked = !!ini.auraIcons;
   $("iniMuteBg").checked = !!ini.muteBg;
   $("iniTripleBuf").checked = !!ini.tripleBuf;
-  for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniMiniLife", "iniLifeLv", "iniSockets", "iniAuras", "iniMuteBg", "iniTripleBuf", "iniQolRec"]) $(id).disabled = locked;
+  for (const id of ["iniEngItems", "iniEngSkills", "iniPerfCompact", "iniMapClear", "iniMapGeo", "iniMapWalk", "iniMapApply", "iniMiniLife", "iniLifeLv", "iniSockets", "iniAuras", "iniMuteBg", "iniTripleBuf", "iniQolRec"]) $(id).disabled = locked;
   $("preM4").disabled = locked;
   $("preFps60").disabled = locked;
   $("pre2k").disabled = locked;
@@ -2425,6 +2471,19 @@ $("iniFullMap").onchange = async () => {
     await loadFullMap();
   }
 };
+async function saveMapAlpha() {
+  try {
+    setLog([await mygo.call("Svc.SetMapAlpha", $("iniMapGeo").value, $("iniMapWalk").value)]);
+    await loadEnhance();
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+    await loadEnhance();
+  }
+}
+$("iniMapApply").onclick = saveMapAlpha;
+for (const id of ["iniMapGeo", "iniMapWalk"]) {
+  $(id).onkeydown = (ev) => { if (ev.key === "Enter") saveMapAlpha(); };
+}
 for (const [id, key] of [
   ["iniMiniLife", "miniLifeBar"],
   ["iniLifeLv", "lifeLevels"],

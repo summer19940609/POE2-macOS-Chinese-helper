@@ -125,6 +125,35 @@ func TestMapClearDetectedFromGeometry(t *testing.T) {
 	}
 }
 
+func TestParseAlphaValue(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"1", "1", true},
+		{"1.0", "1", true},
+		{" 0.15 ", "0.15", true},
+		{"0", "0", true},
+		{"0.55", "0.55", true},
+		{"", "", false},
+		{"-0.1", "", false},
+		{"1.01", "", false},
+		{"abc", "", false},
+		{"NaN", "", false},
+		{"Inf", "", false},
+	}
+	for _, tc := range cases {
+		got, err := parseAlphaValue(tc.in)
+		if tc.ok && (err != nil || got != tc.want) {
+			t.Fatalf("parseAlphaValue(%q) = (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
+		}
+		if !tc.ok && err == nil {
+			t.Fatalf("parseAlphaValue(%q) expected error, got %q", tc.in, got)
+		}
+	}
+}
+
 func TestQolEnhancedIniUpdate(t *testing.T) {
 	raw := "[DISPLAY]\ntriple_buffering=true\n[SOUND]\nmute_in_background=false\n[UI]\nshow_player_mini_life_bar=false\nshow_life_levels=false\nalways_show_sockets=false\nshow_aura_icons=false\n"
 	out := updateIniValues(raw, map[string]map[string]string{
