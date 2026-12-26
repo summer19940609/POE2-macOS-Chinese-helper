@@ -1,10 +1,10 @@
 use std::collections::{BTreeSet, HashMap};
 
-const TW_VARIANTS_REV_PHRASES: &str = include_str!("../../tools/opencc/TWVariantsRevPhrases.txt");
-const TW_VARIANTS: &str = include_str!("../../tools/opencc/TWVariants.txt");
-const TS_PHRASES: &str = include_str!("../../tools/opencc/TSPhrases.txt");
-const TS_CHARACTERS: &str = include_str!("../../tools/opencc/TSCharacters.txt");
-const POE2_GLOSSARY: &str = include_str!("../../tools/opencc/poe2_glossary.txt");
+const TW_VARIANTS_REV_PHRASES: &str = include_str!("../assets/opencc/TWVariantsRevPhrases.txt");
+const TW_VARIANTS: &str = include_str!("../assets/opencc/TWVariants.txt");
+const TS_PHRASES: &str = include_str!("../assets/opencc/TSPhrases.txt");
+const TS_CHARACTERS: &str = include_str!("../assets/opencc/TSCharacters.txt");
+const POE2_GLOSSARY: &str = include_str!("../assets/opencc/poe2_glossary.txt");
 
 #[inline]
 pub fn u16_len(s: &str) -> usize {

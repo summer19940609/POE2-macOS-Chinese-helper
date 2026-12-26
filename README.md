@@ -12,13 +12,13 @@ Mac 版客户端资源包内本身就带有完整的官方繁中译文表，只�
 - **Steam 版与外接硬盘原生支持**：自动解析 `libraryfolders.vdf`，同时支持 **APFS 与 exFAT 外接硬盘**；仅备份和替换 `Bundles2/_.index.bin` 与单个目标分包（备份约 145 MB），全部校验通过后才原子写入。
 - **官网独立版支持**：通过 APFS 克隆备份 `Content.ggpk.official`，在 `.patchtest` 副本打补丁并核对通过后替换；启动时带 `--nopatch` 参数跳过更新核对。
 - **极速状态识别与汉化流水线**：
-  - `tools/state.py` 通过 20 字节对齐哈希定位直接读取两个关键文件，启动状态识别约 **0.22–0.24 秒**（较全量索引解析提速约 23×）。
-  - Steam 模式采用「顺序读压缩包 + 4 线程内存并行解压 `libooz`」与按需路径解码，完整生成 + 全面校验约 **33 秒**（实测同参数从 `59.2s` 降至 `33.0s`，结果 SHA-256 逐字节一致）。
+  - 通过 20 字节对齐哈希定位直接读取两个关键文件，启动时识别当前语言。
+  - Steam 模式顺序读压缩包，并在内存里并行解压 Oodle 分包。
 - **预检、备份校验与更新守卫**：
-  - 汉化前自动执行只读兼容性预检（目录、工具、Python、磁盘空间、备份状态），也可手动点击「预检」查看。
+  - 汉化前自动执行只读兼容性预检（目录、磁盘空间、备份状态），也可手动点击「预检」查看。
   - 备份时记录 `backup_meta.json` 与版本信息；支持「校验备份」只读核对完整性，以及游戏更新覆盖汉化后的「一键重新汉化」提醒。
   - 首帧直接读取本地版本与磁盘缓存（`gamever_cache.json`），后台并行联网检测 GGG 官方补丁服务器，版本未变时跳过重复 `HEAD` 请求。
-- **应用内自动更新**：启动时查询 GitHub Releases，支持一键下载 `poe2zh-macos-arm64.zip`、校验 `SHA256SUMS.txt` 并重启更新，也可手动下载 DMG。
+- **应用内检查更新**：查询 GitHub Releases 里名称包含 `rust` 的发布，可打开对应 DMG 下载页。
 
 ### 控制台与 `.ini` 设置
 - **淡蓝白双栏控制台（`1000×750`）**：
@@ -32,11 +32,11 @@ Mac 版客户端资源包内本身就带有完整的官方繁中译文表，只�
   - **高对比 Tab 地图 + 自定义参数**：提供「地形」「地图」两个 `0–1` 数值输入框（回车或点「应用」写入），按实测游戏内映射对齐：
     - `minimap_geometry_alpha` = **地形透明度**（推荐 `0.15`）
     - `minimap_walkability_alpha` = **地图透明度**（推荐 `1`）
-- **其他工具开关**：仓库中也包含个人定位标记颜色/尺寸调整脚本（`patch_marker_gold.py`、`patch_marker_size.py`，均独立备份可还原）及一个未在运行中游戏验证、存在服务条款风险的实验性着色器脚本（`patch_fullmap.py`，默认关闭）。
+- **其他工具开关**：个人定位标记颜色/尺寸可独立备份并还原。开全图是未在运行中游戏验证、存在服务条款风险的实验功能，默认关闭。
 
 ### 官方物品过滤器（`.filter`）
 - 支持一键下载 **NeverSink 0-SOFT ～ 6-UBER-PLUS-STRICT** 或导入本地 `.filter` 文件到 `Preferences/ItemFilters/`。
-- **自动中文化适配**：`tools/translate_filter.py` 读取英文原版备份与当前汉化包（优先 `.datcl64` UTF-32LE 表），自动转换过滤器里的 `BaseType` / `Class` 等匹配词，避免因中文客户端校验失败报错。
+- **自动中文化适配**：读取英文原版备份与当前汉化包（优先 `.datcl64` UTF-32LE 表），自动转换过滤器里的 `BaseType` / `Class` 等匹配词，避免因中文客户端校验失败报错。
 - **NeverSink 版本检测**：记录本地 Release tag 与日期，远程最新版缓存 6 小时；已是最新显示绿色，有更新或未记录显示黄色。
 
 ### 剧情助手（第 1–6 幕）
@@ -53,7 +53,6 @@ Mac 版客户端资源包内本身就带有完整的官方繁中译文表，只�
   3. 首次打开若 macOS 提示"Apple 无法验证……"（未购买苹果公证签名），点「完成」后任选其一放行（只需一次）：
      - 「系统设置」→「隐私与安全性」→ 底部点 **「仍要打开」**。
      - 或在终端执行：`xattr -dr com.apple.quarantine "/Applications/流放之路2汉化助手.app"`
-  4. 汉化依赖 macOS 命令行开发者工具里的 `python3`。若首次弹出安装提示，点「安装」，装完点助手右上角「重新检测」。
 
 ## 使用方法
 
@@ -69,13 +68,12 @@ Mac 版客户端资源包内本身就带有完整的官方繁中译文表，只�
 1. Mac 版与 PC 版共享 `data/balance/traditional chinese/` 下的官方繁中文本表（当前版本共 478 张）以及 `data/statdescriptions/*.csd`。
 2. **官网独立版**用 APFS 克隆备份 `Content.ggpk.official` 并在 `.patchtest` 副本上修改；**Steam 版**直接输出到 `.poe2zh.patchtest`，核对全部通过后备份原版 2 个文件至 `.poe2zh-official/` 再原子替换进 `Bundles2/`。
 3. 补丁流程依次完成：替换英文表（简中模式执行 OpenCC 等长繁转简并跳过会破坏指针的二进制字段）→ 按官方繁中 `uisettings` 合并字体配置（可选加粗与任务追踪字号）→ 替换 `.csd` 文本 → 修正 ASCII 后的全角标点防方框 → 用 raw bundle 打包并回填索引。
-4. `verify_tw.py` 独立核对路径与文件数、全部表内容、0 指针损坏、主线 `★★` 标注、`uisettings.xml` 字体继承规则、随机 12 个未改动分包逐字节一致性以及分包可解压性；只有输出 `OVERALL: PASS` 才会替换正式文件。
+4. 写入前核对路径与文件数、表内容、指针、主线 `★★` 标注、`uisettings.xml` 字体规则，以及未改动分包是否逐字节一致、能否解压。核对不过就不会替换正式文件。
 
 ## 常见问题
 
 | 提示 / 现象 | 原因与处理 |
 |---|---|
-| 缺少「命令行开发者工具」 | 在弹窗点「安装」或运行 `xcode-select --install`，完成后点右上角刷新。 |
 | 没有权限读取游戏文件 | 外接硬盘权限：系统设置 → 隐私与安全性 → 文件与文件夹，允许本软件访问「可移除的宗卷」。 |
 | 过滤器加载报错（找不到某基础类型） | 游戏被汉化为中文后需使用中文名匹配；到「过滤器」页重新下载 NeverSink 或点击对应过滤器的「转中文」。 |
 | 修改 `.ini` 后进游戏没生效 | 修改时游戏仍在运行，或改错了滑块映射；请确认已退出游戏再应用，且 **`地形` = `minimap_geometry_alpha`、`地图` = `minimap_walkability_alpha`**。 |
@@ -84,61 +82,32 @@ Mac 版客户端资源包内本身就带有完整的官方繁中译文表，只�
 
 ## 从源码构建
 
-需要 Xcode 命令行工具（`clang`）和 Go `1.27.3` 或更高版本。
+需要 Xcode 命令行工具（`clang`）和 Rust stable。
 
 ```bash
 git clone https://github.com/summer19940609/POE2-macOS-Chinese-helper.git
 cd POE2-macOS-Chinese-helper
-./app/build.sh       # 编译 ooz 解压库（-O0）与 .app → app/build/流放之路2汉化助手.app
-./app/make_dmg.sh    # 编译并打包 DMG → dist/流放之路2汉化助手.dmg
+./rust-app/build.sh   # → rust-app/build/流放之路2汉化助手.app
+cd rust-app && cargo test
 ```
-
-常用测试命令：
-
-```bash
-python3 -m py_compile tools/*.py
-cd app && go vet ./... && go test ./...
-```
-
-如果不使用图形界面，也可以运行 `scripts/` 下的 `.command` 脚本（`一键汉化.command`、`启动游戏（繁中）.command`、`还原英文.command`）。
 
 ## 目录结构
 
 ```text
-app/                        图形界面与后端服务（Go 1.27.3 + mygo WebView）
-  main.go                   路径识别、状态检查、版本缓存、汉化/还原/启动编排
-  extras.go                 补丁选项、.ini 预设/开关/Tab 地图参数、过滤器与日志体检
-  guard.go                  游戏更新检测、备份元数据与校验、兼容性预检
-  campaign.go               剧情进度数据与只读 Client.txt 区域追踪
-  updater.go                GitHub Releases 检查与应用内自更新
-  build.sh / make_dmg.sh    编译 .app 与打包 DMG
-  web/
-    index.html              淡蓝白双栏界面、终端弹框、过滤器与剧情视图
-    campaign.json           第 1–6 幕剧情路线数据（参考 poe2-leveling）
-    fonts/ img/ snd/        上游保留的静态资源目录
-tools/                      Python 工具（仅依赖标准库 + libooz.dylib）
-  patch_tw.py               生成繁中/简中补丁（仅写入 .patchtest）
-  verify_tw.py              只读全面核对补丁安全性与完整性
-  state.py                  快速读取游戏当前语言状态（EN / ZH / ZHS）
-  poeidx.py / poeget.py     GGPK / Bundles2 索引与分包读取
-  uimerge.py                合并官方繁中 uisettings.xml 字体配置
-  opencc_t2s.py / opencc/   OpenCC 等长繁转简转换器与词典（Apache-2.0）
-  translate_filter.py       物品过滤器自动繁/简中文化（优先 .datcl64）
-  patch_marker_gold.py      个人小地图标记亮金色补丁（独立备份）
-  patch_marker_size.py      个人小地图标记放大补丁（独立备份）
-  patch_fullmap.py          仓库内既有实验性着色器脚本（未验证，有 ToS 风险）
-  fsb2ogg.py                上游音效提取工具
-ooz/                        Oodle Kraken 解压源码（GPL-3.0，必须保持 -O0）
-scripts/                    命令行版 .command 快捷脚本
-docs/                       展示图、安装说明与历史截图
-.github/workflows/          Release 自动打包与上游 tools 同步工作流
+rust-app/                   原生界面与汉化引擎（Rust / GPUI）
+  src/                      补丁、解压、繁转简、过滤器、界面
+  assets/                   剧情数据与 OpenCC 词典
+  Info.plist / AppIcon.icns
+  ooz/                      Oodle Kraken 解压源码（GPL-3.0，编进二进制，必须 -O0）
+  build.sh                  编译 .app
+.github/workflows/          Release 打包
 ```
 
 ## 致谢
 
 - 上游项目：[amesterdamcat/POE2-macOS-Chinese-helper](https://github.com/amesterdamcat/POE2-macOS-Chinese-helper)
 - [ooz](https://github.com/powzix/ooz)（Powzix，GPL-3.0）：Oodle Kraken 解压实现（必须以 `-O0` 编译，开启优化会静默输出错误数据）。
-- [mygo](https://github.com/egoist/mygo)：Go 桌面 WebView 框架。
+- [GPUI](https://github.com/zed-industries/zed)：原生界面（通过 `gpui-kit`）。
 - [OpenCC](https://github.com/BYVoid/OpenCC)（Apache-2.0）：繁转简词典数据。
 - [domistae/poe2-leveling](https://github.com/domistae/poe2-leveling)（MIT）：第 1–6 幕剧情路线参考数据。
 - [NeverSink-PoE2litefilter](https://github.com/NeverSinkDev/NeverSink-PoE2litefilter)：官方物品过滤器来源。

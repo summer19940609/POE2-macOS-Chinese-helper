@@ -6,17 +6,17 @@ cd "$(dirname "$0")"
 
 export PATH="$HOME/.cargo/bin:$PATH"
 
-V="${POE2ZH_VERSION:-$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" ../app/Info.plist)}"
+V="${POE2ZH_VERSION:-$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)}"
 cargo build --release
 
 A="build/流放之路2汉化助手.app"
 rm -rf "$A"
 mkdir -p "$A/Contents/MacOS" "$A/Contents/Resources"
 
-cp ../app/Info.plist "$A/Contents/Info.plist"
+cp Info.plist "$A/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $V" "$A/Contents/Info.plist"
 cp target/release/poe2zh "$A/Contents/MacOS/poe2zh"
-cp ../app/AppIcon.icns "$A/Contents/Resources/"
+cp AppIcon.icns "$A/Contents/Resources/"
 
 codesign --force --deep -s - "$A"
 echo "OK: rust-app/$A (v$V · zero-python native binary)"

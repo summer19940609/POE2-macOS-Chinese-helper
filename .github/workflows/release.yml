@@ -7,21 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '发布版本号（留空则读取 app/Info.plist）'
-        required: false
-        type: string
-  workflow_call:
-    inputs:
-      version:
-        description: '版本号（不含 v 前缀）'
-        required: true
-        type: string
-      ref:
-        description: '要构建的 Git ref（分支或 tag）'
-        required: false
-        type: string
-      release_notes:
-        description: 'Release 更新说明（Markdown）'
+        description: '发布版本号（留空则读取 rust-app/Info.plist）'
         required: false
         type: string
 
@@ -34,20 +20,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-          fetch-depth: 0
 
       - name: Verify Apple Silicon runner
         run: |
           echo "Arch: $(uname -m)"
           test "$(uname -m)" = "arm64"
 
-      - name: Setup Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: app/go.mod
-          cache-dependency-path: app/go.sum
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
 
       - name: Resolve release version
         id: ver
@@ -57,7 +37,7 @@ jobs:
             RAW="${GITHUB_REF#refs/tags/v}"
           fi
           if [ -z "$RAW" ]; then
-            RAW="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' app/Info.plist)"
+            RAW="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' rust-app/Info.plist)"
           fi
           VER="${RAW#v}"
           TAG="v${VER}"
@@ -65,20 +45,24 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Building release $TAG"
 
-      - name: Run Python and Go checks
-        run: |
-          python3 -m py_compile tools/*.py
-          cd app
-          go vet ./...
-          go test -v ./...
-
-      - name: Build macOS app, ZIP and DMG
+      - name: Test and build
         env:
           POE2ZH_VERSION: ${{ steps.ver.outputs.version }}
-          REBUILD_OOZ: "1"
         run: |
-          ./app/make_dmg.sh
-          ditto -c -k --sequesterRsrc --keepParent "app/build/流放之路2汉化助手.app" "dist/poe2zh-macos-arm64.zip"
+          cd rust-app
+          cargo test
+          ./build.sh
+
+      - name: Package ZIP and DMG
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "rust-app/build/流放之路2汉化助手.app" "dist/poe2zh-macos-arm64.zip"
+          D=$(mktemp -d)
+          cp -R "rust-app/build/流放之路2汉化助手.app" "$D/"
+          ln -s /Applications "$D/应用程序"
+          rm -f "dist/流放之路2汉化助手.dmg"
+          hdiutil create -volname "流放之路2汉化助手" -srcfolder "$D" -ov -format UDZO "dist/流放之路2汉化助手.dmg"
+          rm -rf "$D"
           (cd dist && shasum -a 256 poe2zh-macos-arm64.zip "流放之路2汉化助手.dmg" > SHA256SUMS.txt)
           ls -lh dist/
           cat dist/SHA256SUMS.txt
@@ -96,38 +80,32 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_NOTES: ${{ inputs.release_notes }}
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
-          VER="${{ steps.ver.outputs.version }}"
           NOTES_FILE="$(mktemp)"
-          if [ -n "$RELEASE_NOTES" ]; then
-            printf '%s\n' "$RELEASE_NOTES" > "$NOTES_FILE"
-          else
-            cat > "$NOTES_FILE" <<EOF
+          cat > "$NOTES_FILE" <<EOF
           ### 更新内容
-          - 适用于 macOS Apple Silicon（支持 **Steam 版** 与 **GGG 官网独立版**）。
-          - 已开启应用内自动更新：旧版助手点击右上角「检查更新」即可一键下载更新并重启。
+          - Rust 版，适用于 macOS Apple Silicon（支持 **Steam 版** 与 **GGG 官网独立版**）。
+          - 补丁引擎已编进二进制，不需要 Python。
 
           ### 下载说明
-          - 首次安装：下载 **流放之路2汉化助手.dmg**，拖入「应用程序」即可。
-          - 应用内自动更新会自动拉取 **poe2zh-macos-arm64.zip** 并校验 \`SHA256SUMS.txt\`。
+          - 下载 **流放之路2汉化助手.dmg**，拖入「应用程序」。
           EOF
-          fi
 
+          TITLE="流放之路 2 汉化助手 rust $TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
               "dist/poe2zh-macos-arm64.zip" \
               "dist/流放之路2汉化助手.dmg" \
               "dist/SHA256SUMS.txt" \
               --clobber
-            gh release edit "$TAG" --title "流放之路 2 汉化助手 $TAG" --notes-file "$NOTES_FILE"
+            gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE"
           else
             gh release create "$TAG" \
               "dist/poe2zh-macos-arm64.zip" \
               "dist/流放之路2汉化助手.dmg" \
               "dist/SHA256SUMS.txt" \
-              --title "流放之路 2 汉化助手 $TAG" \
+              --title "$TITLE" \
               --notes-file "$NOTES_FILE"
           fi
           rm -f "$NOTES_FILE"

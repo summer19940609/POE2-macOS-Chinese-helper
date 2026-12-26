@@ -4,7 +4,7 @@ use serde::Deserialize;
 use std::path::Path;
 use std::sync::OnceLock;
 
-const CAMPAIGN_JSON: &str = include_str!("../../app/web/campaign.json");
+const CAMPAIGN_JSON: &str = include_str!("../assets/campaign.json");
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CampaignData {
