@@ -2401,12 +2401,13 @@ impl HelperApp {
                         h_flex()
                             .gap(px(6.0))
                             .items_stretch()
-                            .child(switch_tile(
+                            .child(switch_tile_accent(
                                 "ini-fullmap",
                                 "开全图",
                                 "",
                                 fullmap_on,
                                 can_fullmap,
+                                RED_HEX,
                                 cx.listener(|this, on: &bool, window, cx| {
                                     if *on {
                                         this.confirm_fullmap(window, cx);
@@ -3420,6 +3421,18 @@ fn switch_tile(
     enabled: bool,
     on_toggle: impl Fn(&bool, &mut Window, &mut App) + 'static,
 ) -> Div {
+    switch_tile_accent(id, title, sub, checked, enabled, BLUE_HEX, on_toggle)
+}
+
+fn switch_tile_accent(
+    id: impl Into<gpui_kit::ElementId>,
+    title: &'static str,
+    sub: &'static str,
+    checked: bool,
+    enabled: bool,
+    accent: u32,
+    on_toggle: impl Fn(&bool, &mut Window, &mut App) + 'static,
+) -> Div {
     h_flex()
         .flex_1()
         .min_w_0()
@@ -3464,6 +3477,7 @@ fn switch_tile(
                 .small()
                 .checked(checked)
                 .disabled(!enabled)
+                .color(hex(accent))
                 .on_click(on_toggle),
         )
 }
