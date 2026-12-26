@@ -18,7 +18,7 @@ use gpui_kit::{
     WindowBounds, WindowOptions,
 };
 
-gpui_kit::actions!(poe2zh_app, [Quit]);
+gpui_kit::actions!(poe2zh_app, [Quit, CloseWindow]);
 
 gpui_kit::assets::icon_assets!(
     ExtraIcons,
@@ -55,10 +55,21 @@ fn main() {
         gpui_kit::init(cx);
         ui::apply_pale_blue_theme(cx);
 
-        cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+        cx.bind_keys([
+            KeyBinding::new("cmd-q", Quit, None),
+            KeyBinding::new("cmd-w", CloseWindow, None),
+        ]);
         cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.set_menus(vec![Menu::new("流放之路 2 汉化助手")
-            .items(vec![MenuItem::action("退出流放之路 2 汉化助手", Quit)])]);
+        cx.on_action(|_: &CloseWindow, cx| {
+            if let Some(window) = cx.active_window() {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            }
+        });
+        cx.set_menus(vec![Menu::new("流放之路 2 汉化助手").items(vec![
+            MenuItem::action("关闭窗口", CloseWindow),
+            MenuItem::separator(),
+            MenuItem::action("退出流放之路 2 汉化助手", Quit),
+        ])]);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
