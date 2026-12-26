@@ -8,34 +8,39 @@
   :root {
     color-scheme: light dark;
     accent-color: var(--accent);
-    --bg: #f5f7fb;
+    --bg: #f3f7fc;
     --surface: #ffffff;
-    --surface-sub: #f8fafc;
-    --border: #e2e8f0;
-    --border-strong: #cbd5e1;
+    --surface-sub: #f4f8fd;
+    --border: #dfeaf6;
+    --border-strong: #c8daef;
     --ink: #0f172a;
     --ink-2: #475569;
-    --ink-3: #94a3b8;
+    --ink-3: #8fa3bc;
     --accent: #2563eb;
     --accent-hover: #1d4ed8;
-    --accent-soft: #eff6ff;
-    --accent-soft-hover: #dbeafe;
-    --accent-line: #bfdbfe;
+    --accent-soft: #edf4ff;
+    --accent-soft-hover: #ddeaff;
+    --accent-line: #bfd6fb;
     --focus-ring: rgba(37, 99, 235, .14);
+    --ok: #16a34a;
+    --ok-text: #15803d;
+    --ok-soft: #f0fdf4;
+    --ok-line: #bbf7d0;
+    --warn: #b45309;
     --red: #dc2626;
     --red-soft: #fef2f2;
     --red-line: #fecaca;
-    --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -10px rgba(15, 23, 42, .08);
-    --term-bg: #eef2f7;
-    --term-head: #e4ebf3;
-    --term-border: #d7e0ec;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .03), 0 6px 18px -10px rgba(37, 99, 235, .10);
+    --term-bg: #f4f8fd;
+    --term-head: #eaf2fc;
+    --term-border: #dfeaf6;
     --term-ink: #334155;
     --term-ink-2: #64748b;
     --term-accent: #2563eb;
-    --term-ok: #0369a1;
-    --term-bad: #b91c1c;
-    --term-warn: #92400e;
-    --term-btn: rgba(255, 255, 255, .72);
+    --term-ok: var(--ok-text);
+    --term-bad: var(--red);
+    --term-warn: var(--warn);
+    --term-btn: rgba(255, 255, 255, .88);
     --term-btn-hover: #ffffff;
     --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
     --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -45,32 +50,37 @@
     :root {
       --bg: #0f172a;
       --surface: #162033;
-      --surface-sub: #131c2e;
-      --border: #243247;
-      --border-strong: #334663;
+      --surface-sub: #1a263b;
+      --border: #25344d;
+      --border-strong: #344766;
       --ink: #f1f5f9;
       --ink-2: #cbd5e1;
-      --ink-3: #64748b;
+      --ink-3: #7c90ac;
       --accent: #3b82f6;
       --accent-hover: #60a5fa;
       --accent-soft: rgba(59, 130, 246, .16);
       --accent-soft-hover: rgba(59, 130, 246, .24);
-      --accent-line: rgba(96, 165, 250, .35);
+      --accent-line: rgba(96, 165, 250, .34);
       --focus-ring: rgba(59, 130, 246, .24);
+      --ok: #22c55e;
+      --ok-text: #4ade80;
+      --ok-soft: rgba(34, 197, 94, .14);
+      --ok-line: rgba(74, 222, 128, .3);
+      --warn: #fbbf24;
       --red: #f87171;
       --red-soft: rgba(248, 113, 113, .14);
       --red-line: rgba(248, 113, 113, .32);
       --shadow: 0 2px 14px rgba(0, 0, 0, .28);
-      --term-bg: #1e293b;
-      --term-head: #243247;
-      --term-border: #334663;
+      --term-bg: #182338;
+      --term-head: #1e2c44;
+      --term-border: #25344d;
       --term-ink: #e2e8f0;
       --term-ink-2: #94a3b8;
       --term-accent: #60a5fa;
-      --term-ok: #7dd3fc;
-      --term-bad: #fca5a5;
-      --term-warn: #fcd34d;
-      --term-btn: rgba(255, 255, 255, .06);
+      --term-ok: var(--ok-text);
+      --term-bad: var(--red);
+      --term-warn: var(--warn);
+      --term-btn: rgba(255, 255, 255, .07);
       --term-btn-hover: rgba(255, 255, 255, .14);
     }
   }
@@ -90,7 +100,7 @@
     -webkit-user-select: none;
     user-select: none;
   }
-  .path, .filter-name, #log, #log .line, .dlg-body, .dlg-body :not(button), input, textarea {
+  .path, .filter-name, #log, #log .line, #logDlgBody, #logDlgBody .line, .dlg-body, .dlg-body :not(button), input, textarea {
     -webkit-user-select: text;
     user-select: text;
     cursor: text;
@@ -114,7 +124,7 @@
     height: 100%;
     min-height: 0;
     margin: 0 auto;
-    padding: 12px 16px 0;
+    padding: 12px 16px 16px;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -226,8 +236,8 @@
     white-space: nowrap;
   }
   .pill.steam,
-  .pill.standalone { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
-  .pill.run { color: var(--ink-2); background: var(--surface-sub); border-color: var(--border-strong); }
+  .pill.standalone { color: var(--ink-2); background: var(--surface-sub); border-color: var(--border); }
+  .pill.run { color: var(--ok-text); background: var(--ok-soft); border-color: var(--ok-line); }
 
   .state-line {
     display: flex;
@@ -266,8 +276,8 @@
   .seg button:hover:not(:disabled):not(.on) { color: var(--ink); }
   .seg button.on {
     background: var(--surface);
-    color: var(--accent);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .09);
   }
   .seg button:disabled { opacity: .45; cursor: not-allowed; }
   .state-badge {
@@ -286,8 +296,11 @@
     flex: none;
   }
   .state-badge.zh,
-  .state-badge.zhs { color: var(--accent); }
+  .state-badge.zhs { color: var(--ink); }
+  .state-badge.zh .state-dot,
+  .state-badge.zhs .state-dot { background: var(--ok); }
   .state-badge.en { color: var(--ink); }
+  .state-badge.en .state-dot { background: var(--ink-3); }
   .state-badge.unk { color: var(--red); }
 
   .gamever {
@@ -357,9 +370,9 @@
     color: var(--ink-3);
   }
   .bak-tag.ok {
-    color: var(--accent);
-    background: var(--accent-soft);
-    border-color: var(--accent-line);
+    color: var(--ok-text);
+    background: var(--ok-soft);
+    border-color: var(--ok-line);
   }
   .path {
     font: 11.5px/1.4 var(--mono);
@@ -422,9 +435,9 @@
 
   .btn.launch {
     height: 44px;
-    background: var(--accent-soft);
-    border-color: var(--accent-line);
-    color: var(--accent);
+    background: var(--surface);
+    border-color: var(--border-strong);
+    color: var(--ink);
   }
   .btn.launch .spin {
     width: 13px;
@@ -434,8 +447,8 @@
     flex: none;
   }
   .btn.launch:hover:not(:disabled) {
-    background: var(--accent-soft-hover);
-    border-color: var(--accent);
+    background: var(--surface-sub);
+    border-color: var(--ink-3);
   }
 
   .btn.xs {
@@ -496,6 +509,10 @@
     align-items: center;
     gap: 7px;
     letter-spacing: .2px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .term-actions {
     display: inline-flex;
@@ -512,8 +529,14 @@
     padding: 0 10px;
     font: 500 11.5px/1 var(--sans);
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     transition: background .15s, color .15s, border-color .15s, opacity .15s;
   }
+  .term-icon { width: 26px; padding: 0; }
+  .term-icon svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .term-icon.copied { color: var(--ok-text); border-color: var(--ok-line); background: var(--ok-soft); }
   .term-copy:hover:not(:disabled) { background: var(--term-btn-hover); color: var(--term-ink); border-color: var(--border-strong); }
   .term-copy:disabled { opacity: .4; cursor: not-allowed; }
   .term-cancel {
@@ -545,7 +568,8 @@
   }
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
-  #log {
+  #log,
+  #logDlgBody {
     font: 12.5px/1.68 var(--mono);
     background: var(--term-bg);
     padding: 12px 14px;
@@ -561,32 +585,49 @@
     scrollbar-color: var(--border-strong) var(--term-bg);
     scrollbar-width: thin;
   }
-  #log::-webkit-scrollbar { width: 7px; }
-  #log::-webkit-scrollbar-track { background: var(--term-bg); }
-  #log::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
-  #log::-webkit-scrollbar-thumb:hover { background: var(--term-ink-2); }
-  #log .line {
+  #log::-webkit-scrollbar,
+  #logDlgBody::-webkit-scrollbar { width: 7px; }
+  #log::-webkit-scrollbar-track,
+  #logDlgBody::-webkit-scrollbar-track { background: var(--term-bg); }
+  #log::-webkit-scrollbar-thumb,
+  #logDlgBody::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+  #log::-webkit-scrollbar-thumb:hover,
+  #logDlgBody::-webkit-scrollbar-thumb:hover { background: var(--term-ink-2); }
+  #log .line,
+  #logDlgBody .line {
     padding-left: 16px;
     text-indent: -16px;
   }
-  #log .line::before {
+  #log .line::before,
+  #logDlgBody .line::before {
     content: "› ";
     color: var(--term-accent);
     font-weight: 700;
     -webkit-user-select: none;
     user-select: none;
   }
-  #log .line.ok { color: var(--term-ok); font-weight: 600; }
-  #log .line.ok::before { color: var(--term-ok); }
-  #log .line.bad { color: var(--term-bad); font-weight: 600; }
-  #log .line.bad::before { color: var(--term-bad); }
-  #log .line.warn { color: var(--term-warn); font-weight: 500; }
-  #log .line.warn::before { color: var(--term-warn); }
-  #log .line.dim { color: var(--term-ink-2); }
-  #log .line.dim::before { content: "  "; }
-  #log .line.idle { color: var(--term-ink-2); }
-  #log .line.idle::before { content: "$ "; color: var(--term-accent); }
-  #log .cursor {
+  #log .line.ok,
+  #logDlgBody .line.ok { color: var(--term-ok); font-weight: 600; }
+  #log .line.ok::before,
+  #logDlgBody .line.ok::before { color: var(--term-ok); }
+  #log .line.bad,
+  #logDlgBody .line.bad { color: var(--term-bad); font-weight: 600; }
+  #log .line.bad::before,
+  #logDlgBody .line.bad::before { color: var(--term-bad); }
+  #log .line.warn,
+  #logDlgBody .line.warn { color: var(--term-warn); font-weight: 500; }
+  #log .line.warn::before,
+  #logDlgBody .line.warn::before { color: var(--term-warn); }
+  #log .line.dim,
+  #logDlgBody .line.dim { color: var(--term-ink-2); }
+  #log .line.dim::before,
+  #logDlgBody .line.dim::before { content: "  "; }
+  #log .line.idle,
+  #logDlgBody .line.idle { color: var(--term-ink-2); }
+  #log .line.idle::before,
+  #logDlgBody .line.idle::before { content: "$ "; color: var(--term-accent); }
+  #log .cursor,
+  #logDlgBody .cursor {
     display: inline-block;
     width: 7px;
     height: 13px;
@@ -596,16 +637,6 @@
     animation: blink 1.1s steps(1) infinite;
   }
   @keyframes blink { 50% { opacity: 0; } }
-
-  .foot {
-    flex: none;
-    margin: 0;
-    padding: 0 0 16px;
-    text-align: center;
-    font-size: 11.5px;
-    line-height: 1.5;
-    color: var(--ink-3);
-  }
 
   /* ── 原生 Modal Dialog ── */
   dialog {
@@ -657,6 +688,13 @@
   }
   .dlg-ver { font-size: 12px; color: var(--ink-3); margin-bottom: 8px; }
   .dlg-ver b { color: var(--accent); }
+  #logDlg {
+    width: min(860px, calc(100vw - 44px));
+    height: min(580px, calc(100vh - 48px));
+    background: var(--term-bg);
+    border-color: var(--term-border);
+  }
+  #logDlgBody { padding: 14px 18px; }
   #gupd .dlg-ver b { color: var(--red); }
   .dlg-foot {
     padding: 4px 20px 18px;
@@ -706,7 +744,7 @@
     display: inline-flex;
     padding: 2px;
     border-radius: 9px;
-    background: var(--surface);
+    background: var(--surface-sub);
     border: 1px solid var(--border);
     gap: 2px;
   }
@@ -719,11 +757,11 @@
     padding: 0 12px;
     border-radius: 6px;
     cursor: pointer;
-    transition: background .15s, color .15s;
+    transition: background .15s, color .15s, box-shadow .15s;
     white-space: nowrap;
   }
-  .tabs button:hover:not(.on) { background: var(--surface-sub); color: var(--ink); }
-  .tabs button.on { background: var(--accent-soft); color: var(--accent); }
+  .tabs button:hover:not(.on) { color: var(--ink); }
+  .tabs button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .09); }
   .pane { display: flex; flex-direction: column; gap: 10px; flex: none; }
   .pane[hidden] { display: none; }
   .dash {
@@ -747,7 +785,22 @@
     flex: 1 1 0;
     min-height: 140px;
   }
-  #logDock:empty { display: none; }
+  #logDock:empty,
+  #logDock[hidden] { display: none; }
+  #paneCampaign:not([hidden]) { flex: 1 1 0; min-height: 0; }
+  #paneCampaign > .card {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  #paneCampaign > .card > .panel-sec {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
   #dashLeftCol .log-card,
   #logDock .log-card {
     flex: 1 1 0px;
@@ -846,10 +899,9 @@
   .preset-row .btn { padding: 0 6px; }
   .preset-row .btn.selected {
     background: var(--accent-soft);
-    border-color: var(--accent);
+    border-color: var(--accent-line);
     color: var(--accent);
     font-weight: 600;
-    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .preset-row .btn.selected:hover:not(:disabled) { background: var(--accent-soft-hover); border-color: var(--accent); }
   .ini-summary {
@@ -942,8 +994,12 @@
     font-size: 12px;
     color: var(--ink-3);
   }
+  .ns-version.latest {
+    color: var(--ok-text);
+    font-weight: 500;
+  }
   .ns-version.has-update {
-    color: #b45309;
+    color: var(--warn);
     font-weight: 600;
   }
   .filter-list {
@@ -1028,13 +1084,20 @@
     gap: 6px;
     flex: none;
   }
-  .camp-bar {
+  .camp-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
     margin-bottom: 8px;
     flex-wrap: wrap;
+  }
+  .camp-head-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    min-width: 0;
   }
   .camp-opts {
     display: flex;
@@ -1057,13 +1120,24 @@
   .chip-toggle:hover { background: var(--surface-sub); color: var(--ink); border-color: var(--border-strong); }
   .chip-toggle.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); font-weight: 600; }
   .camp-list {
-    max-height: 312px;
+    flex: 1 1 0;
+    min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: 7px;
-    padding-right: 2px;
+    border-top: 1px solid var(--border);
+    padding: 10px 6px 12px 0;
+    margin-right: -4px;
+    scroll-padding-block: 10px;
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: thin;
   }
+  .camp-list::-webkit-scrollbar { width: 7px; }
+  .camp-list::-webkit-scrollbar-track { background: transparent; }
+  .camp-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+  .camp-list::-webkit-scrollbar-thumb:hover { background: var(--term-ink-2); }
   .camp-zone {
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -1290,9 +1364,18 @@
               <div class="log-title" id="task">poe2zh — 终端输出</div>
             </div>
             <div class="term-actions">
-              <button type="button" class="term-copy" id="runDiag" title="只读检查备份、日志、报错与配置">体检</button>
-              <button type="button" class="term-copy term-cancel" id="cancelTask" style="display:none" title="安全取消当前任务">取消</button>
-              <button type="button" class="term-copy" id="copyLog" title="复制输出">复制</button>
+              <button type="button" class="term-copy term-icon" id="runDiag" title="只读检查备份、日志、报错与配置" aria-label="日志体检">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+              </button>
+              <button type="button" class="term-copy term-icon term-cancel" id="cancelTask" style="display:none" title="安全取消当前任务" aria-label="取消当前任务">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
+              </button>
+              <button type="button" class="term-copy term-icon" id="copyLog" title="复制输出" aria-label="复制输出">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+              <button type="button" class="term-copy term-icon" id="expandLog" title="展开终端输出" aria-label="展开终端输出">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+              </button>
             </div>
           </div>
           <div class="bar" id="bar"><div></div></div>
@@ -1440,9 +1523,16 @@
   <div class="pane" id="paneCampaign" hidden>
     <section class="card">
       <div class="panel-sec">
-        <div class="sec-head">
-          <span class="sec-title">剧情助手（PoE 2 v1.0 · 第 1–6 幕）</span>
-          <span class="sec-note" id="campMeta">参考 domistae/poe2-leveling (MIT) · 只读监听 Client.txt</span>
+        <div class="camp-head">
+          <div class="camp-head-left">
+            <span class="sec-title">剧情助手</span>
+            <div class="seg" id="campActs" role="tablist" aria-label="章节切换"></div>
+          </div>
+          <div class="camp-opts">
+            <button type="button" class="chip-toggle" id="campPermBtn">仅永久奖励</button>
+            <button type="button" class="chip-toggle on" id="campFollowBtn">跟随区域</button>
+            <button type="button" class="btn xs" id="campReset">重置本幕</button>
+          </div>
         </div>
         <div class="camp-loc">
           <div class="camp-loc-main">
@@ -1454,14 +1544,6 @@
             <button type="button" class="btn xs" id="campLocate">定位当前</button>
           </div>
         </div>
-        <div class="camp-bar">
-          <div class="seg" id="campActs" role="tablist" aria-label="章节切换"></div>
-          <div class="camp-opts">
-            <button type="button" class="chip-toggle" id="campPermBtn">仅永久奖励</button>
-            <button type="button" class="chip-toggle on" id="campFollowBtn">跟随区域</button>
-            <button type="button" class="btn xs" id="campReset">重置本幕</button>
-          </div>
-        </div>
         <div class="camp-list" id="campList">
           <div class="filter-empty">正在加载剧情数据……</div>
         </div>
@@ -1470,8 +1552,6 @@
   </div>
 
   <div id="logDock"></div>
-
-  <div class="foot" id="foot">Steam 版支持外接硬盘且可直接启动；官网版请通过本助手启动。</div>
 </div>
 
 <dialog id="help" closedby="any" aria-labelledby="helpTitle">
@@ -1518,6 +1598,27 @@
     <button type="button" class="btn sm" id="updClose">稍后</button>
     <button type="button" class="btn primary sm" id="updGo">立即更新并重启</button>
   </div>
+</dialog>
+
+<dialog id="logDlg" closedby="any" aria-labelledby="logDlgTitle">
+  <div class="log-head">
+    <div class="term-left">
+      <span class="term-mark" aria-hidden="true">&gt;_</span>
+      <div class="log-title" id="logDlgTitle">poe2zh — 终端输出</div>
+    </div>
+    <div class="term-actions">
+      <button type="button" class="term-copy term-icon" id="logDlgCopy" title="复制输出" aria-label="复制输出">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+      <form method="dialog" style="display:contents">
+        <button type="submit" class="term-copy term-icon" title="收起弹框" aria-label="收起弹框">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/></svg>
+        </button>
+      </form>
+    </div>
+  </div>
+  <div class="bar" id="logDlgBar"><div></div></div>
+  <div id="logDlgBody"></div>
 </dialog>
 
 <dialog id="gupd" closedby="any" aria-labelledby="gupdTitle">
@@ -1594,6 +1695,16 @@ function setTargetLang(lang) {
 }
 $("langZH").onclick = () => setTargetLang("zh");
 $("langZHS").onclick = () => setTargetLang("zhs");
+function syncLogDlg(stickBottom) {
+  const dlg = $("logDlg");
+  if (!dlg || !dlg.open) return;
+  $("logDlgTitle").innerHTML = $("task").innerHTML;
+  $("logDlgBar").className = $("bar").className;
+  const dst = $("logDlgBody");
+  const nearBottom = dst.scrollHeight - dst.scrollTop - dst.clientHeight < 48;
+  dst.innerHTML = $("log").innerHTML;
+  if (stickBottom || nearBottom) dst.scrollTop = 1e9;
+}
 function setLog(lines) {
   lastLogLines = Array.isArray(lines) ? lines : [];
   $("log").innerHTML = "";
@@ -1602,6 +1713,7 @@ function setLog(lines) {
     d.className = "line idle";
     d.innerHTML = 'poe2zh ready — 等待操作<span class="cursor"></span>';
     $("log").appendChild(d);
+    syncLogDlg(true);
     return;
   }
   for (const l of lastLogLines) {
@@ -1617,14 +1729,30 @@ function setLog(lines) {
     $("log").appendChild(d);
   }
   $("log").scrollTop = 1e9;
+  syncLogDlg(false);
 }
-$("copyLog").onclick = async () => {
+const COPY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const CHECK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+async function copyLogTo(btn) {
   const txt = lastLogLines.length ? lastLogLines.join("\n") : $("log").innerText.trim();
   try {
     await navigator.clipboard.writeText(txt);
-    $("copyLog").textContent = "已复制";
-    setTimeout(() => { $("copyLog").textContent = "复制"; }, 1200);
+    btn.innerHTML = CHECK_SVG;
+    btn.classList.add("copied");
+    btn.title = "已复制";
+    clearTimeout(btn._cpTimer);
+    btn._cpTimer = setTimeout(() => {
+      btn.innerHTML = COPY_SVG;
+      btn.classList.remove("copied");
+      btn.title = "复制输出";
+    }, 1200);
   } catch {}
+}
+$("copyLog").onclick = () => copyLogTo($("copyLog"));
+$("logDlgCopy").onclick = () => copyLogTo($("logDlgCopy"));
+$("expandLog").onclick = () => {
+  openDlg($("logDlg"));
+  syncLogDlg(true);
 };
 
 function render(i) {
@@ -1701,6 +1829,7 @@ function busyUI(on, title, cancellable) {
   cb.disabled = !cancellable;
   cb.title = cancellable ? "安全取消当前任务（不会改动游戏文件）" : "正在写入最终文件，请稍候";
   $("runDiag").disabled = !!on;
+  syncLogDlg(false);
 }
 
 async function refresh(force) {
@@ -2101,6 +2230,7 @@ function switchTab(name) {
     if (name === "main") $("dashLeftCol").appendChild(lc);
     else $("logDock").appendChild(lc);
   }
+  $("logDock").hidden = (name === "campaign");
   if (name === "main") loadEnhance();
   if (name === "filter") loadFilters();
   if (name === "campaign") openCampaignTab();
@@ -2276,16 +2406,19 @@ async function loadNSVersion() {
     const fmt = (tag, date) => tag ? tag + (date ? `（${date}）` : "") : "";
     if (!v.localTag && !v.remoteTag) {
       el.textContent = "NeverSink 版本：未记录，点「下载安装」更新到最新";
-      el.classList.remove("has-update");
+      el.className = "ns-version has-update";
     } else if (!v.localTag) {
       el.textContent = `NeverSink 未记录本地版本，远程最新 ${fmt(v.remoteTag, v.remoteDate)}，点「下载安装」更新到最新`;
-      el.classList.add("has-update");
+      el.className = "ns-version has-update";
     } else if (v.hasUpdate) {
       el.textContent = `⚠ NeverSink 有更新：本地 ${fmt(v.localTag, v.localDate)} → 远程最新 ${fmt(v.remoteTag, v.remoteDate)}，点「下载安装」更新`;
-      el.classList.add("has-update");
+      el.className = "ns-version has-update";
+    } else if (v.remoteTag) {
+      el.textContent = `NeverSink 本地 ${fmt(v.localTag, v.localDate)}${v.localTier ? " · " + v.localTier : ""}，已是最新（远程 ${fmt(v.remoteTag, v.remoteDate)}）`;
+      el.className = "ns-version latest";
     } else {
-      el.textContent = `NeverSink 本地 ${fmt(v.localTag, v.localDate)}${v.localTier ? " · " + v.localTier : ""}，已是最新${v.remoteTag ? "（远程 " + fmt(v.remoteTag, v.remoteDate) + "）" : ""}`;
-      el.classList.remove("has-update");
+      el.textContent = `NeverSink 本地 ${fmt(v.localTag, v.localDate)}${v.localTier ? " · " + v.localTier : ""}（暂未获取到远程版本）`;
+      el.className = "ns-version has-update";
     }
   } catch {
     el.textContent = "";
@@ -2532,7 +2665,7 @@ function renderCampaign(scrollToCur) {
     list.appendChild(empty);
   }
   if (scrollToCur && curEl) {
-    requestAnimationFrame(() => curEl.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    requestAnimationFrame(() => curEl.scrollIntoView({ block: "center", behavior: "smooth" }));
   }
 }
 async function refreshCampaignZone(forceLocate) {
