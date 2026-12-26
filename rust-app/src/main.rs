@@ -4,6 +4,7 @@ mod config;
 mod filters;
 mod fullmap;
 mod ini;
+mod marker_size;
 mod ooz;
 mod opencc_t2s;
 mod patcher;
@@ -65,7 +66,7 @@ fn main() {
         })
         .detach();
 
-        let bounds = Bounds::centered(None, size(px(1080.0), px(752.0)), cx);
+        let bounds = Bounds::centered(None, size(px(1080.0), px(773.0)), cx);
         let tb_opts = gpui_kit::component::TitleBar::window_options();
         let mut titlebar = tb_opts.titlebar.unwrap_or_default();
         titlebar.title = Some("流放之路 2 汉化助手".into());
@@ -73,7 +74,7 @@ fn main() {
 
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
-            window_min_size: Some(size(px(960.0), px(680.0))),
+            window_min_size: Some(size(px(960.0), px(701.0))),
             titlebar: Some(titlebar),
             ..tb_opts
         };

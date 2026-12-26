@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -19,7 +19,8 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tab::{Tab as UiTab, TabBar};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{
-    h_flex, v_flex, ActiveTheme as _, Disableable as _, Icon, IconName, IndexPath, Sizable as _,
+    h_flex, v_flex, ActiveTheme as _, Disableable as _, FocusableExt as _, Icon, IconName,
+    IndexPath, Sizable as _,
     Theme, ThemeMode, TitleBar, WindowExt as _,
 };
 use gpui_kit::{
@@ -30,7 +31,8 @@ use gpui_kit::{
 };
 
 use crate::backend::{
-    self, build_app_info, detect_game, diagnose_logs, game_ver_cached, game_ver_refresh,
+    self, build_app_info, detect_game, diagnose_logs, game_running, game_ver_cached,
+    game_ver_refresh,
     is_localized, launch_game, open_backup, open_folder, open_prefs_dir, open_quick_link,
     preflight_checks, read_state, run_localize_task, run_restore_task, run_update_game_task,
     save_game_path, valid_game, verify_backup, watch_status, AppInfo, GameVer, TaskEvent,
@@ -47,6 +49,7 @@ use crate::filters::{
     NS_TIERS,
 };
 use crate::fullmap::{fullmap_applied, set_full_map};
+use crate::marker_size::{marker_enlarged, set_marker_size};
 use crate::ini::{
     apply_ini_preset, get_game_ini, set_bilingual, set_ini_toggle, set_map_alpha, set_map_clear,
     set_perf_overlay, set_qol_enhanced, GameIniInfo,
@@ -210,6 +213,10 @@ enum UiEvent {
         applied: bool,
         msg: Option<String>,
     },
+    MarkerLoaded {
+        applied: bool,
+        msg: Option<String>,
+    },
     Task(TaskEvent),
     UpdateChecked(Result<UpdateInfo, String>),
     FilterOpDone {
@@ -233,6 +240,27 @@ impl Render for LogDialogView {
         let state = app.read(cx);
         let logs = state.logs.clone();
         let line_count = logs.len();
+        let run_secs = if let Some(t0) = state.task_started {
+            Some(t0.elapsed().as_secs_f64())
+        } else {
+            state.task_elapsed
+        };
+        let run_text = if let Some(secs) = run_secs {
+            let whole = secs as u64;
+            let label = if state.task_started.is_some() {
+                "已运行"
+            } else {
+                "耗时"
+            };
+            let body = if whole >= 60 {
+                format!("{}分{:02}秒", whole / 60, whole % 60)
+            } else {
+                format!("{secs:.1}秒")
+            };
+            format!(" · {label} {body}")
+        } else {
+            String::new()
+        };
 
         v_flex()
             .gap_2()
@@ -245,7 +273,7 @@ impl Render for LogDialogView {
                         div()
                             .text_size(px(13.0))
                             .text_color(hex(TEXT_MUTED_HEX))
-                            .child(format!("共 {} 行输出", line_count)),
+                            .child(format!("共 {line_count} 行输出{run_text}")),
                     )
                     .child(
                         Button::new("modal-copy-btn")
@@ -336,7 +364,7 @@ impl Render for UpdateDialogView {
                             div()
                                 .text_sm()
                                 .text_color(hex(TEXT_MUTED_HEX))
-                                .child("仓库尚未发布正式 Release。"),
+                                .child("还没有发布 Rust 版本。"),
                         )
                     })
                     .when(!u.no_release, |el| {
@@ -455,6 +483,8 @@ pub struct HelperApp {
     ini: GameIniInfo,
     fullmap_on: bool,
     fullmap_busy: bool,
+    marker_on: bool,
+    marker_busy: bool,
     opts: PatchOpts,
     target_sc: bool,
 
@@ -467,6 +497,8 @@ pub struct HelperApp {
     logs: Vec<String>,
     busy: bool,
     task_name: String,
+    task_started: Option<Instant>,
+    task_elapsed: Option<f64>,
     cancellable: bool,
     cancel_flag: Option<Arc<AtomicBool>>,
     term_scroll: ScrollHandle,
@@ -617,6 +649,8 @@ impl HelperApp {
             ini,
             fullmap_on: false,
             fullmap_busy: true,
+            marker_on: true,
+            marker_busy: true,
             opts: cfg.opts,
             target_sc: cfg.last_lang != "zh",
             geo_input,
@@ -625,6 +659,8 @@ impl HelperApp {
             logs: vec!["$ 正在加载游戏与版本信息……".to_string()],
             busy: false,
             task_name: String::new(),
+            task_started: None,
+            task_elapsed: None,
             cancellable: false,
             cancel_flag: None,
             term_scroll: ScrollHandle::new(),
@@ -686,7 +722,7 @@ impl HelperApp {
                 if first_ready {
                     self.logs.clear();
                     if info.valid {
-                        self.push_log("$ poe2zh ready — 等待操作");
+                        self.push_log("暂无操作");
                     } else {
                         self.push_log("⚠️ 未自动识别到游戏目录，请点击「更改」手动选择。");
                     }
@@ -750,10 +786,20 @@ impl HelperApp {
                     self.push_log(m);
                 }
             }
+            UiEvent::MarkerLoaded { applied, msg } => {
+                self.marker_busy = false;
+                self.marker_on = applied;
+                if let Some(m) = msg {
+                    self.push_log(m);
+                }
+            }
             UiEvent::Task(tev) => match tev {
                 TaskEvent::Line(l) => self.push_log(l),
                 TaskEvent::Cancellable(c) => self.cancellable = c,
                 TaskEvent::Finished { done_state } => {
+                    if let Some(t0) = self.task_started.take() {
+                        self.task_elapsed = Some(t0.elapsed().as_secs_f64());
+                    }
                     self.busy = false;
                     self.cancellable = false;
                     self.cancel_flag = None;
@@ -813,6 +859,11 @@ impl HelperApp {
             }
             let applied = fullmap_applied(&g);
             let _ = tx.send_blocking(UiEvent::FullMapLoaded { applied, msg: None });
+            let (marker, marker_msg) = Self::sync_marker(&g);
+            let _ = tx.send_blocking(UiEvent::MarkerLoaded {
+                applied: marker,
+                msg: marker_msg,
+            });
             let ns = neversink_version();
             let _ = tx.send_blocking(UiEvent::NsVerLoaded(ns));
         });
@@ -824,6 +875,7 @@ impl HelperApp {
         }
         self.ver_loading = true;
         self.fullmap_busy = true;
+        self.marker_busy = true;
         let g = self.game_path.clone();
         let tx = self.tx.clone();
         std::thread::spawn(move || {
@@ -848,6 +900,50 @@ impl HelperApp {
             }
             let applied = fullmap_applied(&g);
             let _ = tx.send_blocking(UiEvent::FullMapLoaded { applied, msg: None });
+            let (marker, marker_msg) = Self::sync_marker(&g);
+            let _ = tx.send_blocking(UiEvent::MarkerLoaded {
+                applied: marker,
+                msg: marker_msg,
+            });
+        });
+    }
+
+    fn sync_marker(game: &Path) -> (bool, Option<String>) {
+        if !valid_game(game) || game_running() {
+            return (marker_enlarged(game), None);
+        }
+        let want = load_app_config().marker_size;
+        match set_marker_size(game, want) {
+            Ok(m) => (want, if m.contains("已经是") { None } else { Some(m) }),
+            Err(e) => (marker_enlarged(game), Some(format!("❌ {e}"))),
+        }
+    }
+
+    fn run_marker(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.marker_busy {
+            return;
+        }
+        let mut cfg = load_app_config();
+        cfg.marker_size = on;
+        let _ = save_app_config(&cfg);
+        self.marker_busy = true;
+        self.push_log(if on {
+            "$ 正在放大个人定位……"
+        } else {
+            "$ 正在还原个人定位大小……"
+        });
+        cx.notify();
+        let g = self.game_path.clone();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let (applied, msg) = match set_marker_size(&g, on) {
+                Ok(m) => (on, m),
+                Err(e) => (marker_enlarged(&g), format!("❌ {e}")),
+            };
+            let _ = tx.send_blocking(UiEvent::MarkerLoaded {
+                applied,
+                msg: Some(msg),
+            });
         });
     }
 
@@ -949,6 +1045,8 @@ impl HelperApp {
         let flag = Arc::new(AtomicBool::new(false));
         self.cancel_flag = Some(flag.clone());
         self.logs.clear();
+        self.task_started = Some(Instant::now());
+        self.task_elapsed = None;
         self.push_log(format!("$ 开始执行{}……", self.task_name));
         self.notify_dialogs(cx);
         cx.notify();
@@ -971,6 +1069,8 @@ impl HelperApp {
         self.task_name = "还原英文".to_string();
         self.cancel_flag = None;
         self.logs.clear();
+        self.task_started = Some(Instant::now());
+        self.task_elapsed = None;
         self.push_log("$ 开始还原英文原版……");
         self.notify_dialogs(cx);
         cx.notify();
@@ -993,6 +1093,8 @@ impl HelperApp {
         self.task_name = "准备更新游戏".to_string();
         self.cancel_flag = None;
         self.logs.clear();
+        self.task_started = Some(Instant::now());
+        self.task_elapsed = None;
         self.push_log("$ 准备更新游戏……");
         self.notify_dialogs(cx);
         cx.notify();
@@ -1356,7 +1458,7 @@ impl HelperApp {
                         .items_center()
                         .child(
                             TabBar::new("main-nav-tabs")
-                                .segmented()
+                                .pill()
                                 .selected_index(active_idx)
                                 .on_click(cx.listener(|this, idx: &usize, _, cx| {
                                     this.tab = match *idx {
@@ -1543,7 +1645,7 @@ impl HelperApp {
             )
             .child(
                 div()
-                    .h(px(48.0))
+                    .h(px(69.0))
                     .w_full()
                     .bg(hex(BG_SOFT))
                     .border_1()
@@ -1612,6 +1714,7 @@ impl HelperApp {
         let can_restore = can_act && self.info.has_official && is_localized(&self.info.state);
         let can_ini = self.info.valid && self.ini.exists && !self.info.running;
         let can_fullmap = self.info.valid && !self.info.running && !self.busy && !self.fullmap_busy;
+        let can_marker = self.info.valid && !self.info.running && !self.busy && !self.marker_busy;
 
         let (dot_col, state_title) = match self.info.state.as_str() {
             "ZHS" => (hex(GREEN_HEX), "简体中文"),
@@ -2133,6 +2236,7 @@ impl HelperApp {
         let mute_on = self.ini.mute_bg;
         let tri_on = self.ini.triple_buf;
         let fullmap_on = self.fullmap_on;
+        let marker_on = self.marker_on;
 
         let right_col = v_flex()
             .flex_1()
@@ -2378,21 +2482,31 @@ impl HelperApp {
                                 }),
                             )),
                     )
-                    .child(h_flex().child(
-                        switch_tile(
-                            "ini-tri",
-                            "三重缓冲",
-                            "",
-                            tri_on,
-                            can_ini,
-                            cx.listener(|this, on: &bool, _, _| {
-                                let on = *on;
-                                this.run_ini_action(move |g| set_ini_toggle(g, "tripleBuf", on));
-                            }),
-                        )
-                        .w_full()
-                        .flex_none(),
-                    ))
+                    .child(
+                        h_flex()
+                            .gap(px(6.0))
+                            .child(switch_tile(
+                                "ini-marker",
+                                "个人定位放大",
+                                "",
+                                marker_on,
+                                can_marker,
+                                cx.listener(|this, on: &bool, _, cx| {
+                                    this.run_marker(*on, cx);
+                                }),
+                            ))
+                            .child(switch_tile(
+                                "ini-tri",
+                                "三重缓冲",
+                                "",
+                                tri_on,
+                                can_ini,
+                                cx.listener(|this, on: &bool, _, _| {
+                                    let on = *on;
+                                    this.run_ini_action(move |g| set_ini_toggle(g, "tripleBuf", on));
+                                }),
+                            )),
+                    )
                     .child(divider_line())
                     .child(
                         h_flex()
@@ -2570,6 +2684,7 @@ impl HelperApp {
                                                 .h(px(36.0))
                                                 .py(px(6.0))
                                                 .px_3()
+                                                .focus_ring(false)
                                                 .menu_max_h(px(250.0)),
                                         ),
                                     )
@@ -2899,19 +3014,36 @@ impl HelperApp {
                                     .items_center()
                                     .child(section_title("剧情助手"))
                                     .child(
-                                        TabBar::new("campaign-acts-seg")
-                                            .segmented()
-                                            .selected_index((self.selected_act - 1) as usize)
-                                            .on_click(cx.listener(|this, idx: &usize, _, cx| {
-                                                this.selected_act = (*idx as u32) + 1;
-                                                this.campaign_scroll.scroll_to_top_of_item(0);
-                                                cx.notify();
-                                            }))
-                                            .children(
-                                                (1..=6u32).map(|n| {
-                                                    UiTab::new().label(format!("第{}幕", n))
-                                                }),
-                                            ),
+                                        h_flex()
+                                            .gap(px(2.0))
+                                            .p(px(3.0))
+                                            .bg(hex(BG_TINT))
+                                            .rounded_full()
+                                            .children((1..=6u32).map(|n| {
+                                                let on = self.selected_act == n;
+                                                div()
+                                                    .id(SharedString::from(format!("camp-act-{n}")))
+                                                    .px(px(10.0))
+                                                    .py(px(4.0))
+                                                    .rounded_full()
+                                                    .text_size(px(13.0))
+                                                    .cursor_pointer()
+                                                    .when(on, |d| {
+                                                        d.bg(hex(BLUE_SOFT_HEX))
+                                                            .text_color(hex(BLUE_HEX))
+                                                            .font_weight(gpui_kit::FontWeight::MEDIUM)
+                                                    })
+                                                    .when(!on, |d| {
+                                                        d.text_color(hex(TEXT_SECONDARY_HEX))
+                                                    })
+                                                    .child(format!("第{n}幕"))
+                                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                                        this.selected_act = n;
+                                                        this.campaign_scroll
+                                                            .scroll_to_top_of_item(0);
+                                                        cx.notify();
+                                                    }))
+                                            })),
                                     )
                                     .when(!act_range.is_empty(), |el| {
                                         el.child(

@@ -114,6 +114,12 @@ pub struct AppConfig {
         skip_serializing_if = "String::is_empty"
     )]
     pub ns_remote_checked: String,
+    #[serde(rename = "MarkerSize", default = "default_marker_on")]
+    pub marker_size: bool,
+}
+
+fn default_marker_on() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -157,10 +163,14 @@ pub fn log_path() -> PathBuf {
 
 pub fn load_app_config() -> AppConfig {
     let Ok(bytes) = fs::read(cfg_file()) else {
-        return AppConfig::default();
+        let mut cfg = AppConfig::default();
+        cfg.marker_size = true;
+        return cfg;
     };
     let Ok(raw) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
-        return AppConfig::default();
+        let mut cfg = AppConfig::default();
+        cfg.marker_size = true;
+        return cfg;
     };
     let has_opts = raw.get("Opts").is_some();
     let mut cfg: AppConfig = serde_json::from_value(raw).unwrap_or_default();

@@ -68,8 +68,22 @@ pub fn newer_than(a: &str, b: &str) -> bool {
     false
 }
 
+fn is_rust_release(r: &GhRelease) -> bool {
+    let tag = r.tag_name.to_ascii_lowercase();
+    let name = r.name.to_ascii_lowercase();
+    tag.contains("rust") || name.contains("rust")
+}
+
+fn rust_version(tag: &str) -> String {
+    let t = tag.trim();
+    let t = t.strip_prefix("rust-").unwrap_or(t);
+    let t = t.strip_prefix("Rust-").unwrap_or(t);
+    let t = t.strip_prefix("rust/").unwrap_or(t);
+    t.trim_start_matches('v').to_string()
+}
+
 fn fill_from_release(u: &mut UpdateInfo, r: GhRelease) {
-    u.latest = r.tag_name.trim().trim_start_matches('v').to_string();
+    u.latest = rust_version(&r.tag_name);
     u.title = r.name;
     u.notes = r.body;
     if !r.html_url.is_empty() {
@@ -98,34 +112,13 @@ pub fn check_update() -> Result<UpdateInfo, String> {
         ("User-Agent", ua.as_str()),
     ];
     let (code, body) = http_get_bytes(
-        &format!("{}/repos/{}/releases/latest", GITHUB_API_BASE, REPO),
+        &format!("{}/repos/{}/releases?per_page=30", GITHUB_API_BASE, REPO),
         &headers,
         12,
     )
     .map_err(|_| "连不上 GitHub，请检查网络或代理后再试".to_string())?;
-
     if code == 404 {
-        let (lcode, lbody) = http_get_bytes(
-            &format!("{}/repos/{}/releases?per_page=1", GITHUB_API_BASE, REPO),
-            &headers,
-            12,
-        )
-        .map_err(|_| "连不上 GitHub，请检查网络或代理后再试".to_string())?;
-        if lcode == 404 {
-            return Err("未找到更新仓库或仓库未公开".to_string());
-        }
-        if lcode != 200 {
-            return Err(format!("GitHub 返回 {}，请稍后再试", lcode));
-        }
-        let list: Vec<GhRelease> =
-            serde_json::from_slice(&lbody).map_err(|_| "解析 GitHub 返回内容失败".to_string())?;
-        if list.is_empty() {
-            u.latest = APP_VERSION.to_string();
-            u.no_release = true;
-            return Ok(u);
-        }
-        fill_from_release(&mut u, list.into_iter().next().unwrap());
-        return Ok(u);
+        return Err("未找到更新仓库或仓库未公开".to_string());
     }
     if code == 403 {
         return Err("GitHub 请求频率达到上限，请几分钟后再试".to_string());
@@ -133,8 +126,13 @@ pub fn check_update() -> Result<UpdateInfo, String> {
     if code != 200 {
         return Err(format!("GitHub 返回 {}，请稍后再试", code));
     }
-    let rel: GhRelease =
+    let list: Vec<GhRelease> =
         serde_json::from_slice(&body).map_err(|_| "解析 GitHub 返回内容失败".to_string())?;
+    let Some(rel) = list.into_iter().find(is_rust_release) else {
+        u.latest = APP_VERSION.to_string();
+        u.no_release = true;
+        return Ok(u);
+    };
     fill_from_release(&mut u, rel);
     Ok(u)
 }
