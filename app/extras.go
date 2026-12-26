@@ -529,6 +529,118 @@ func (s *Svc) SetMapClear(clear bool) (string, error) {
 	})
 }
 
+// ── 开全图（小地图可见性着色器同长度补丁）──
+
+type FullMapInfo struct {
+	Applied    bool     `json:"applied"`
+	Stock      bool     `json:"stock"`
+	HasBackup  bool     `json:"hasBackup"`
+	Bundle     string   `json:"bundle"`
+	MetalFiles []string `json:"metalFiles"`
+	BackupDir  string   `json:"backupDir"`
+	Running    bool     `json:"running"`
+	ToolsOK    bool     `json:"toolsOK"`
+	Error      string   `json:"error,omitempty"`
+}
+
+func (s *Svc) runFullMapTool(cmd string) (map[string]any, error) {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return nil, errors.New("还没有找到游戏目录")
+	}
+	root := toolsRoot()
+	if root == "" {
+		return nil, errors.New("找不到汉化工具目录（tools/patch_fullmap.py 与 lib/libooz.dylib）")
+	}
+	script := filepath.Join(root, "tools/patch_fullmap.py")
+	if !fileExists(script) {
+		return nil, errors.New("缺少 tools/patch_fullmap.py，请更新助手")
+	}
+	if !fileExists(filepath.Join(root, "lib/libooz.dylib")) {
+		return nil, errors.New("缺少 lib/libooz.dylib")
+	}
+	if msg := envProblem(false); msg != "" {
+		return nil, errors.New(msg)
+	}
+	c := exec.Command(python(), "-I", script, cmd, g)
+	c.Dir = root
+	var se bytes.Buffer
+	c.Stderr = &se
+	out, err := c.Output()
+	if err != nil {
+		msg := strings.TrimSpace(se.String())
+		if msg == "" {
+			msg = strings.TrimSpace(string(out))
+		}
+		if msg == "" {
+			msg = err.Error()
+		}
+		// tool prints JSON even on failure
+		var fail map[string]any
+		if json.Unmarshal(out, &fail) == nil {
+			if e, ok := fail["error"].(string); ok && e != "" {
+				return fail, errors.New(e)
+			}
+		}
+		return nil, errors.New(msg)
+	}
+	var res map[string]any
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("解析开全图工具输出失败: %w", err)
+	}
+	if ok, _ := res["ok"].(bool); !ok {
+		if e, ok := res["error"].(string); ok && e != "" {
+			return res, errors.New(e)
+		}
+		return res, errors.New("开全图工具失败")
+	}
+	return res, nil
+}
+
+func (s *Svc) GetFullMap() FullMapInfo {
+	info := FullMapInfo{Running: gameRunning(), ToolsOK: toolsRoot() != ""}
+	res, err := s.runFullMapTool("status")
+	if err != nil {
+		info.Error = err.Error()
+		return info
+	}
+	info.Applied, _ = res["applied"].(bool)
+	info.Stock, _ = res["stock"].(bool)
+	info.HasBackup, _ = res["hasBackup"].(bool)
+	info.Bundle, _ = res["bundle"].(string)
+	info.BackupDir, _ = res["backupDir"].(string)
+	if arr, ok := res["metalFiles"].([]any); ok {
+		for _, v := range arr {
+			if s, ok := v.(string); ok {
+				info.MetalFiles = append(info.MetalFiles, s)
+			}
+		}
+	}
+	return info
+}
+
+func (s *Svc) SetFullMap(on bool) (string, error) {
+	if gameRunning() {
+		return "", errors.New("请先完全退出《流亡黯道2》再开关全图")
+	}
+	cmd := "restore"
+	if on {
+		cmd = "apply"
+	}
+	res, err := s.runFullMapTool(cmd)
+	if err != nil {
+		return "", err
+	}
+	if on {
+		sec, _ := res["seconds"].(float64)
+		bundle, _ := res["bundle"].(string)
+		return fmt.Sprintf("✅ 已开启全图（补丁分包 %s，耗时 %.1fs）。请重启游戏使着色器生效。改的是本地小地图着色器，可能不符合 GGG 服务条款，有账号风险；游戏更新后需重新开启。", bundle, sec), nil
+	}
+	return "✅ 已关闭全图并还原备份的着色器分包（重启游戏生效）", nil
+}
+
 var iniToggleAllowlist = map[string]struct {
 	sec   string
 	key   string
