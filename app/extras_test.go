@@ -106,15 +106,16 @@ func TestMapClearIniUpdate(t *testing.T) {
 	}
 }
 
-func TestMapClearDetectedFromGeometry(t *testing.T) {
+func TestMapClearDetectedFromWalkability(t *testing.T) {
 	cases := []struct {
 		geo, walk string
 		want      bool
 	}{
+		{"0.15", "1", true},
+		{"0.16", "1", true},
 		{"1", "1", true},
-		{"1", "0.15", true},
 		{"0.55", "0.55", false},
-		{"0.55", "1", false},
+		{"1", "0.15", false},
 	}
 	for _, c := range cases {
 		raw := "[UI]\nminimap_geometry_alpha=" + c.geo + "\nminimap_walkability_alpha=" + c.walk + "\n"

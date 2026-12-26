@@ -515,17 +515,17 @@ func (s *Svc) SetPerfOverlay(compact bool) (string, error) {
 	})
 }
 
-// mapClearFromIni 只看轮廓透明度。轮廓 >= 0.9 视为开启，
-// 因此 1 / 0.15 和 1 / 1 都会显示为开启。
+// mapClearFromIni 只看地图透明度（minimap_walkability_alpha）。
+// >= 0.9 视为开启，兼容旧版误写反时的 1 / 1 与正确的 0.15 / 1（0.16 / 1）。
 func mapClearFromIni(m map[string]map[string]string) bool {
-	geo, err := strconv.ParseFloat(m["UI"]["minimap_geometry_alpha"], 64)
-	return err == nil && geo >= 0.9
+	walk, err := strconv.ParseFloat(m["UI"]["minimap_walkability_alpha"], 64)
+	return err == nil && walk >= 0.9
 }
 
 func parseAlphaValue(raw string) (string, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {
-		return "", errors.New("透明度/底色不能为空（请输入 0 到 1 之间的数字）")
+		return "", errors.New("地图透明度/地形透明度不能为空（请输入 0 到 1 之间的数字）")
 	}
 	v, err := strconv.ParseFloat(s, 64)
 	if err != nil || v < 0 || v > 1 || v != v {
@@ -537,11 +537,11 @@ func parseAlphaValue(raw string) (string, error) {
 func (s *Svc) SetMapAlpha(geoRaw, walkRaw string) (string, error) {
 	geo, err := parseAlphaValue(geoRaw)
 	if err != nil {
-		return "", fmt.Errorf("透明度设置无效：%w", err)
+		return "", fmt.Errorf("地形透明度设置无效：%w", err)
 	}
 	walk, err := parseAlphaValue(walkRaw)
 	if err != nil {
-		return "", fmt.Errorf("底色设置无效：%w", err)
+		return "", fmt.Errorf("地图透明度设置无效：%w", err)
 	}
 	return s.editGameIni(func(raw string) (string, string, error) {
 		next := updateIniValues(raw, map[string]map[string]string{
@@ -550,14 +550,14 @@ func (s *Svc) SetMapAlpha(geoRaw, walkRaw string) (string, error) {
 				"minimap_walkability_alpha": walk,
 			},
 		})
-		return next, fmt.Sprintf("✅ 已更新 Tab 地图参数：透明度（轮廓）%s / 底色 %s（重启游戏生效）", geo, walk), nil
+		return next, fmt.Sprintf("✅ 已更新 Tab 地图参数：地形透明度 %s / 地图透明度 %s（重启游戏生效）", geo, walk), nil
 	})
 }
 
 func (s *Svc) SetMapClear(clear bool) (string, error) {
-	geo, walk, label := "0.55", "0.55", "默认（轮廓 0.55 / 底色 0.55）"
+	geo, walk, label := "0.55", "0.55", "默认（地形 0.55 / 地图 0.55）"
 	if clear {
-		geo, walk, label = "1", "0.15", "高对比边界（轮廓 1 / 底色 0.15）"
+		geo, walk, label = "0.15", "1", "高对比边界（地形 0.15 / 地图 1）"
 	}
 	return s.editGameIni(func(raw string) (string, string, error) {
 		next := updateIniValues(raw, map[string]map[string]string{

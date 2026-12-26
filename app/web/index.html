@@ -779,14 +779,20 @@
   }
   #paneMain:not([hidden]) { flex: 1 0 auto; min-height: 0; }
   #paneMain .dash { flex: 1; min-height: 0; }
-  #logDock {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-height: 140px;
+  #logCard {
+    flex: none;
+    min-height: 0;
   }
-  #logDock:empty,
-  #logDock[hidden] { display: none; }
+  #logCard[hidden] { display: none; }
+  #logCard .log-head { padding: 5px 12px; }
+  #logCard #log {
+    padding: 5px 12px;
+    font: 12px/1.5 var(--mono);
+    height: 46px;
+    flex: none;
+    overflow-y: auto;
+  }
+  #logDock { display: none; }
   #paneCampaign:not([hidden]) { flex: 1 1 0; min-height: 0; }
   #paneCampaign > .card {
     flex: 1 1 0;
@@ -800,12 +806,6 @@
     display: flex;
     flex-direction: column;
     padding-bottom: 0;
-  }
-  #dashLeftCol .log-card,
-  #logDock .log-card {
-    flex: 1 1 0px;
-    height: 0;
-    min-height: 140px;
   }
   .card.fill { flex: 1; display: flex; flex-direction: column; }
   .card.fill > .panel-sec:last-child:not(:first-child) { margin-top: auto; }
@@ -833,14 +833,14 @@
   .opt-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: 5px;
   }
   .opt-tile {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 6px 9px;
+    padding: 5px 9px;
     border-radius: 9px;
     border: 1px solid var(--border);
     background: var(--surface-sub);
@@ -1319,6 +1319,31 @@
     </div>
   </header>
 
+  <section class="log-card" id="logCard">
+    <div class="log-head">
+      <div class="term-left">
+        <span class="term-mark" aria-hidden="true">&gt;_</span>
+        <div class="log-title" id="task">poe2zh — 终端输出</div>
+      </div>
+      <div class="term-actions">
+        <button type="button" class="term-copy term-icon" id="runDiag" title="只读检查备份、日志、报错与配置" aria-label="日志体检">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        </button>
+        <button type="button" class="term-copy term-icon term-cancel" id="cancelTask" style="display:none" title="安全取消当前任务" aria-label="取消当前任务">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
+        </button>
+        <button type="button" class="term-copy term-icon" id="copyLog" title="复制输出" aria-label="复制输出">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button type="button" class="term-copy term-icon" id="expandLog" title="展开终端输出" aria-label="展开终端输出">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="bar" id="bar"><div></div></div>
+    <div id="log"><div class="line idle">poe2zh ready — 等待操作<span class="cursor"></span></div></div>
+  </section>
+
   <div class="pane" id="paneMain">
     <div class="dash">
       <div class="col" id="dashLeftCol">
@@ -1374,54 +1399,11 @@
           </div>
         </section>
 
-        <section class="card">
-          <div class="panel-sec">
-            <div class="sec-head">
-              <span class="sec-title">Mac 画面预设（.ini）</span>
-              <span class="sec-note">退出游戏切换 · 自动备份</span>
-            </div>
-            <div class="ini-summary" id="iniSummary">正在读取 poe2_production_Config.ini…</div>
-            <div class="preset-row">
-              <button type="button" class="btn xs selected" id="preM4" aria-pressed="true" title="1080p + MetalFX Quality、关全局光照/低阴影、动态分辨率保 60、材质中+8x 过滤、低声音通道/关混响、关震屏/镜头旋转、bloom 0.25、过滤物品完全隐藏、大号粉色光标、低血闪烁、时钟">M4 保帧优化</button>
-              <button type="button" class="btn xs" id="preFps60" aria-pressed="false">保 60 帧 (1080p)</button>
-              <button type="button" class="btn xs" id="pre2k" aria-pressed="false">清晰 2K</button>
-              <button type="button" class="btn xs" id="preRestore" aria-pressed="false">恢复备份</button>
-            </div>
-          </div>
-        </section>
-
-        <section class="log-card" id="logCard">
-          <div class="log-head">
-            <div class="term-left">
-              <span class="term-mark" aria-hidden="true">&gt;_</span>
-              <div class="log-title" id="task">poe2zh — 终端输出</div>
-            </div>
-            <div class="term-actions">
-              <button type="button" class="term-copy term-icon" id="runDiag" title="只读检查备份、日志、报错与配置" aria-label="日志体检">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-              </button>
-              <button type="button" class="term-copy term-icon term-cancel" id="cancelTask" style="display:none" title="安全取消当前任务" aria-label="取消当前任务">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
-              </button>
-              <button type="button" class="term-copy term-icon" id="copyLog" title="复制输出" aria-label="复制输出">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-              </button>
-              <button type="button" class="term-copy term-icon" id="expandLog" title="展开终端输出" aria-label="展开终端输出">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
-              </button>
-            </div>
-          </div>
-          <div class="bar" id="bar"><div></div></div>
-          <div id="log"><div class="line idle">poe2zh ready — 等待操作<span class="cursor"></span></div></div>
-        </section>
-      </div>
-
-      <div class="col">
-        <section class="card">
+        <section class="card fill">
           <div class="panel-sec">
             <div class="sec-head">
               <span class="sec-title">简中补丁选项</span>
-              <span class="sec-note">选完直接点左侧「一键汉化」生效</span>
+              <span class="sec-note">选完直接点上方「一键汉化」生效</span>
             </div>
             <div class="opt-grid">
               <div class="opt-tile">
@@ -1446,6 +1428,34 @@
               </div>
             </div>
           </div>
+          <div class="panel-sec">
+            <div class="link-row">
+              <span class="dir-label">常用</span>
+              <button type="button" class="btn xs" id="qlTrade">官方市集</button>
+              <button type="button" class="btn xs" id="qlDb">PoE2DB</button>
+              <button type="button" class="btn xs" id="qlFb">FilterBlade</button>
+              <button type="button" class="btn xs" id="qlMaxroll">Maxroll</button>
+              <button type="button" class="btn xs" id="openPrefs">Preferences</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="col">
+        <section class="card">
+          <div class="panel-sec">
+            <div class="sec-head">
+              <span class="sec-title">Mac 画面预设（.ini）</span>
+              <span class="sec-note">退出游戏切换 · 自动备份</span>
+            </div>
+            <div class="ini-summary" id="iniSummary">正在读取 poe2_production_Config.ini…</div>
+            <div class="preset-row">
+              <button type="button" class="btn xs selected" id="preM4" aria-pressed="true" title="1080p + MetalFX Quality、关全局光照/低阴影、动态分辨率保 60、材质中+8x 过滤、低声音通道/关混响、关震屏/镜头旋转、bloom 0.25、过滤物品完全隐藏、大号粉色光标、低血闪烁、时钟">M4 保帧优化</button>
+              <button type="button" class="btn xs" id="preFps60" aria-pressed="false">保 60 帧 (1080p)</button>
+              <button type="button" class="btn xs" id="pre2k" aria-pressed="false">清晰 2K</button>
+              <button type="button" class="btn xs" id="preRestore" aria-pressed="false">恢复备份</button>
+            </div>
+          </div>
         </section>
 
         <section class="card fill">
@@ -1468,7 +1478,7 @@
                 <label class="sw"><input type="checkbox" id="iniPerfCompact"><span></span></label>
               </div>
               <div class="opt-tile">
-                <div class="opt-label">高对比 Tab 地图<span class="opt-sub" id="iniMapSub">轮廓 1 / 底色 0.15</span></div>
+                <div class="opt-label">高对比 Tab 地图<span class="opt-sub" id="iniMapSub">地形 0.15 / 地图 1</span></div>
                 <label class="sw"><input type="checkbox" id="iniMapClear"><span></span></label>
               </div>
               <div class="opt-tile">
@@ -1509,22 +1519,12 @@
               </div>
             </div>
             <div class="opt-row map-alpha-row">
-              <div class="opt-label">Tab 地图参数<span class="opt-sub">0–1 · 推荐 1 / 0.15</span></div>
+              <div class="opt-label">Tab 地图参数<span class="opt-sub">0–1 · 推荐 地形 0.15 / 地图 1</span></div>
               <div class="alpha-inputs">
-                <label class="alpha-field">透明度<input type="number" id="iniMapGeo" min="0" max="1" step="0.05" value="1" aria-label="Tab 地图轮廓透明度"></label>
-                <label class="alpha-field">底色<input type="number" id="iniMapWalk" min="0" max="1" step="0.05" value="0.15" aria-label="Tab 地图底色透明度"></label>
+                <label class="alpha-field">地形<input type="number" id="iniMapGeo" min="0" max="1" step="0.05" value="0.15" aria-label="地形透明度（minimap_geometry_alpha）"></label>
+                <label class="alpha-field">地图<input type="number" id="iniMapWalk" min="0" max="1" step="0.05" value="1" aria-label="地图透明度（minimap_walkability_alpha）"></label>
                 <button type="button" class="btn xs" id="iniMapApply">应用</button>
               </div>
-            </div>
-          </div>
-          <div class="panel-sec">
-            <div class="link-row">
-              <span class="dir-label">常用</span>
-              <button type="button" class="btn xs" id="qlTrade">官方市集</button>
-              <button type="button" class="btn xs" id="qlDb">PoE2DB</button>
-              <button type="button" class="btn xs" id="qlFb">FilterBlade</button>
-              <button type="button" class="btn xs" id="qlMaxroll">Maxroll</button>
-              <button type="button" class="btn xs" id="openPrefs">Preferences</button>
             </div>
           </div>
         </section>
@@ -2279,11 +2279,7 @@ function switchTab(name) {
     $(p).hidden = !on;
   }
   const lc = $("logCard");
-  if (lc) {
-    if (name === "main") $("dashLeftCol").appendChild(lc);
-    else $("logDock").appendChild(lc);
-  }
-  $("logDock").hidden = (name === "campaign");
+  if (lc) lc.hidden = (name === "campaign");
   if (name === "main") loadEnhance();
   if (name === "filter") loadFilters();
   if (name === "campaign") openCampaignTab();
@@ -2353,11 +2349,11 @@ function paintIni(ini) {
   $("iniEngSkills").checked = !!ini.engSkills;
   $("iniPerfCompact").checked = !!ini.perfCompact;
   $("iniMapClear").checked = !!ini.mapClear;
-  const geoVal = ini.mapGeoAlpha || "1";
-  const walkVal = ini.mapWalkAlpha || "0.15";
+  const geoVal = ini.mapGeoAlpha || "0.15";
+  const walkVal = ini.mapWalkAlpha || "1";
   $("iniMapGeo").value = geoVal;
   $("iniMapWalk").value = walkVal;
-  $("iniMapSub").textContent = `轮廓 ${geoVal} / 底色 ${walkVal}`;
+  $("iniMapSub").textContent = `地形 ${geoVal} / 地图 ${walkVal}`;
   $("iniMiniLife").checked = !!ini.miniLifeBar;
   $("iniLifeLv").checked = !!ini.lifeLevels;
   $("iniSockets").checked = !!ini.alwaysSockets;
