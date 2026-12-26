@@ -145,6 +145,8 @@ type GameIniInfo struct {
 	EngSkills      bool   `json:"engSkills"`
 	PerfCompact    bool   `json:"perfCompact"`
 	MapClear       bool   `json:"mapClear"`
+	MapGeoAlpha    string `json:"mapGeoAlpha"`
+	MapWalkAlpha   string `json:"mapWalkAlpha"`
 	QolEnhanced    bool   `json:"qolEnhanced"`
 	MiniLifeBar    bool   `json:"miniLifeBar"`
 	LifeLevels     bool   `json:"lifeLevels"`
@@ -316,7 +318,9 @@ func (s *Svc) GetGameIni() GameIniInfo {
 	in.EngItems = strings.EqualFold(m["UI"]["show_english_item_names"], "true")
 	in.EngSkills = strings.EqualFold(m["UI"]["show_english_skill_names"], "true")
 	in.PerfCompact = strings.EqualFold(m["UI"]["performance_metrics_graph_mode"], "single")
-	if geo, err := strconv.ParseFloat(m["UI"]["minimap_geometry_alpha"], 64); err == nil && geo >= 0.9 {
+	in.MapGeoAlpha = m["UI"]["minimap_geometry_alpha"]
+	in.MapWalkAlpha = m["UI"]["minimap_walkability_alpha"]
+	if geo, err := strconv.ParseFloat(in.MapGeoAlpha, 64); err == nil && geo >= 0.9 {
 		in.MapClear = true
 	}
 	in.MiniLifeBar = strings.EqualFold(m["UI"]["show_player_mini_life_bar"], "true")
@@ -510,6 +514,38 @@ func (s *Svc) SetPerfOverlay(compact bool) (string, error) {
 			},
 		})
 		return next, "✅ 已切换 F1 性能面板样式：" + label + "（重启游戏生效，按 F1 唤出）", nil
+	})
+}
+
+func parseAlphaValue(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", errors.New("透明度/底色不能为空（请输入 0 到 1 之间的数字）")
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	if err != nil || v < 0 || v > 1 || v != v {
+		return "", fmt.Errorf("无效数值 %q：请输入 0 到 1 之间的数字", raw)
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64), nil
+}
+
+func (s *Svc) SetMapAlpha(geoRaw, walkRaw string) (string, error) {
+	geo, err := parseAlphaValue(geoRaw)
+	if err != nil {
+		return "", fmt.Errorf("透明度设置无效：%w", err)
+	}
+	walk, err := parseAlphaValue(walkRaw)
+	if err != nil {
+		return "", fmt.Errorf("底色设置无效：%w", err)
+	}
+	return s.editGameIni(func(raw string) (string, string, error) {
+		next := updateIniValues(raw, map[string]map[string]string{
+			"UI": {
+				"minimap_geometry_alpha":    geo,
+				"minimap_walkability_alpha": walk,
+			},
+		})
+		return next, fmt.Sprintf("✅ 已更新 Tab 地图参数：透明度（轮廓）%s / 底色 %s（重启游戏生效）", geo, walk), nil
 	})
 }
 
