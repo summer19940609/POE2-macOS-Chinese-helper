@@ -223,24 +223,37 @@ def apply(game: str) -> dict:
 
     bak = bak_root(game)
     os.makedirs(bak, exist_ok=True)
-    # Backup original compressed bundle once
+    # Current shader is stock, so the live bundle is the original for this install.
+    # Refresh the backup even if an older one remains after a game update.
     bak_bundle = os.path.join(bak, "Bundles2", bname + ".bundle.bin")
-    if not os.path.isfile(bak_bundle):
-        os.makedirs(os.path.dirname(bak_bundle), exist_ok=True)
-        with open(st.g.resolve(rel_bundle) if hasattr(st.g, "resolve") else os.path.join(game, *rel_bundle.split("/")), "rb") as rf:
-            _write_atomic(bak_bundle, rf.read())
+    os.makedirs(os.path.dirname(bak_bundle), exist_ok=True)
+    live_src = st.g.resolve(rel_bundle) if hasattr(st.g, "resolve") else os.path.join(game, *rel_bundle.split("/"))
+    with open(live_src, "rb") as rf:
+        _write_atomic(bak_bundle, rf.read())
 
-    # Backup metal visibility shaders
+    # Backup metal visibility shaders. If the cache is currently missing, keep
+    # an earlier backup instead of replacing it with nothing.
     metal_hits = find_metal_visibility(game)
     metal_bak_dir = os.path.join(bak, "CachedHLSLShaders", "Metal")
     os.makedirs(metal_bak_dir, exist_ok=True)
     metal_saved = []
-    for mp in metal_hits:
-        dest = os.path.join(metal_bak_dir, os.path.basename(mp))
-        if not os.path.isfile(dest):
+    if metal_hits:
+        for old in os.listdir(metal_bak_dir):
+            if old.startswith("._"):
+                continue
+            old_path = os.path.join(metal_bak_dir, old)
+            if os.path.isfile(old_path):
+                os.remove(old_path)
+        for mp in metal_hits:
+            dest = os.path.join(metal_bak_dir, os.path.basename(mp))
             with open(mp, "rb") as rf:
                 _write_atomic(dest, rf.read())
-        metal_saved.append(os.path.basename(mp))
+            metal_saved.append(os.path.basename(mp))
+    elif os.path.isdir(metal_bak_dir):
+        metal_saved = [
+            name for name in os.listdir(metal_bak_dir)
+            if not name.startswith("._") and os.path.isfile(os.path.join(metal_bak_dir, name))
+        ]
 
     manifest = {
         "version": 1,
@@ -285,55 +298,104 @@ def apply(game: str) -> dict:
     }
 
 
-def restore(game: str) -> dict:
-    t0 = time.time()
-    bak = bak_root(game)
-    mpath = os.path.join(bak, MANIFEST)
-    if not os.path.isfile(mpath):
-        # Try content-based unpatch if possible
-        st, _ = open_store(game)
-        hlsl = st.get(PATH)
-        if hlsl and MARK_APPLIED in hlsl:
-            return {
-                "ok": False,
-                "error": "backup missing at %s; cannot safely restore" % bak,
-            }
-        return {"ok": True, "applied": False, "changed": False, "message": "nothing to restore"}
-
-    with open(mpath, "r", encoding="utf-8") as f:
-        manifest = json.load(f)
-    bname = manifest["bundle"]
-    rel_bundle = "Bundles2/" + bname + ".bundle.bin"
-    bak_bundle = os.path.join(bak, "Bundles2", bname + ".bundle.bin")
-    if not os.path.isfile(bak_bundle):
-        raise RuntimeError("backup bundle missing: " + bak_bundle)
-
+def _live_bundle_path(st, game: str, rel_bundle: str) -> str:
     live = os.path.join(game, *rel_bundle.split("/"))
-    # Prefer existing live path casing
-    st, _ = open_store(game)
     if hasattr(st.g, "resolve"):
         rp = st.g.resolve(rel_bundle)
         if rp:
             live = rp
-    with open(bak_bundle, "rb") as rf:
-        _write_atomic(live, rf.read())
+    return live
 
-    # Restore metal files
+
+def restore(game: str) -> dict:
+    t0 = time.time()
+    bak = bak_root(game)
+    mpath = os.path.join(bak, MANIFEST)
+    st, _ = open_store(game)
+    bi, off, sz, bname = resolve_path(st, PATH)
+    hlsl = st.get(PATH)
+    applied = bool(hlsl) and MARK_APPLIED in hlsl and MARK_STOCK not in hlsl
+
+    if not applied:
+        # The current shader is already stock. A leftover backup may belong to
+        # an older game version, so never copy it over the current bundle.
+        return {
+            "ok": True,
+            "applied": False,
+            "changed": False,
+            "bundle": bname,
+            "seconds": round(time.time() - t0, 2),
+            "message": "current shader is already stock; left the current bundle unchanged",
+        }
+
+    rel_bundle = "Bundles2/" + bname + ".bundle.bin"
+    live = _live_bundle_path(st, game, rel_bundle)
+    host_raw = st.g.read_file(rel_bundle)
+    host = bytearray(poeidx.decompress_bundle(host_raw))
+    if hlsl is None or off + sz > len(host) or bytes(host[off : off + sz]) != hlsl:
+        raise RuntimeError("bundle slice mismatch vs extracted file (index stale?)")
+
+    restored_from = "content"
+    bak_bundle = os.path.join(bak, "Bundles2", bname + ".bundle.bin")
+    backup_matches = False
+    if os.path.isfile(bak_bundle):
+        with open(bak_bundle, "rb") as rf:
+            bak_raw = rf.read()
+        try:
+            bak_host = poeidx.decompress_bundle(bak_raw)
+        except Exception:
+            bak_host = None
+        if bak_host is not None and len(bak_host) == len(host):
+            unpatched = unpatch_hlsl(bytes(host[off : off + sz]))
+            candidate = bytearray(host)
+            candidate[off : off + sz] = unpatched
+            backup_matches = bytes(candidate) == bak_host
+
+    if backup_matches:
+        with open(bak_bundle, "rb") as rf:
+            _write_atomic(live, rf.read())
+        restored_from = "backup"
+    else:
+        host[off : off + sz] = unpatch_hlsl(hlsl)
+        new_bundle = raw_bundle(bytes(host))
+        check = poeidx.decompress_bundle(new_bundle)
+        if check[off : off + sz] != bytes(host[off : off + sz]):
+            raise RuntimeError("round-trip restore verify failed")
+        _write_atomic(live, new_bundle)
+
+    # Drop compiled RenderVisibility caches, including one rebuilt from the patch,
+    # then put the matching original cache back only when the backup is this generation.
+    removed_metal = []
+    for mp in find_metal_visibility(game):
+        try:
+            os.remove(mp)
+            removed_metal.append(os.path.basename(mp))
+        except OSError as e:
+            removed_metal.append(os.path.basename(mp) + "(remove failed: %s)" % e)
+
     restored_metal = []
-    for name in manifest.get("metalFiles") or []:
-        src = os.path.join(bak, "CachedHLSLShaders", "Metal", name)
-        dst = os.path.join(game, "CachedHLSLShaders", "Metal", name)
-        if os.path.isfile(src):
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            with open(src, "rb") as rf:
-                _write_atomic(dst, rf.read())
-            restored_metal.append(name)
+    if backup_matches:
+        metal_bak_dir = os.path.join(bak, "CachedHLSLShaders", "Metal")
+        names = []
+        if os.path.isfile(mpath):
+            with open(mpath, "r", encoding="utf-8") as f:
+                names = json.load(f).get("metalFiles") or []
+        for name in names:
+            src = os.path.join(metal_bak_dir, name)
+            dst = os.path.join(game, "CachedHLSLShaders", "Metal", name)
+            if os.path.isfile(src):
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(src, "rb") as rf:
+                    _write_atomic(dst, rf.read())
+                restored_metal.append(name)
 
     return {
         "ok": True,
         "applied": False,
         "changed": True,
         "bundle": bname,
+        "restoredFrom": restored_from,
+        "metalRemoved": removed_metal,
         "metalRestored": restored_metal,
         "seconds": round(time.time() - t0, 2),
         "message": "full map patch restored; restart the game",
