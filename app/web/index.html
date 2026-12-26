@@ -1435,12 +1435,16 @@
                 <label class="sw"><input type="checkbox" id="iniPerfCompact"><span></span></label>
               </div>
               <div class="opt-tile">
-                <div class="opt-label">高对比 Tab 地图<span class="opt-sub">轮廓 1 / 底色 0.15</span></div>
+                <div class="opt-label">高对比 Tab 地图<span class="opt-sub">轮廓 1 / 底色 1</span></div>
                 <label class="sw"><input type="checkbox" id="iniMapClear"><span></span></label>
               </div>
               <div class="opt-tile">
                 <div class="opt-label">开全图<span class="opt-sub">未探索也显示 · 改着色器 · 有封号风险</span></div>
                 <label class="sw"><input type="checkbox" id="iniFullMap"><span></span></label>
+              </div>
+              <div class="opt-tile">
+                <div class="opt-label">个人定位亮金色<span class="opt-sub">只改自己的橙色叉 · 可还原</span></div>
+                <label class="sw"><input type="checkbox" id="iniMarkerGold"><span></span></label>
               </div>
               <div class="opt-tile">
                 <div class="opt-label">头顶血蓝条<span class="opt-sub">推荐开启</span></div>
@@ -2323,6 +2327,7 @@ async function loadEnhance() {
   try { paintOpts(await mygo.call("Svc.GetOpts")); } catch {}
   try { paintIni(await mygo.call("Svc.GetGameIni")); } catch {}
   await loadFullMap();
+  await loadMarkerGold();
 }
 async function applyIniPreset(preset) {
   if (preset === "restore" && !confirm("确定恢复 poe2_production_Config.ini 到初次修改前的备份吗？")) return;
@@ -2381,6 +2386,31 @@ function paintFullMap(fm) {
   el.disabled = locked;
   el.title = fm.error || (fm.applied ? ("已开启 · 分包 " + (fm.bundle || "?")) : "关闭时还原 .poe2-fullmap 备份");
 }
+async function loadMarkerGold() {
+  try {
+    const mg = await mygo.call("Svc.GetMarkerGold");
+    paintMarkerGold(mg || {});
+  } catch (e) {
+    paintMarkerGold({ error: e.message, running: !!(info && info.running) });
+  }
+}
+function paintMarkerGold(mg) {
+  const el = $("iniMarkerGold");
+  if (!el) return;
+  el.checked = !!mg.applied;
+  el.disabled = !!mg.running || !!info.busy || !mg.toolsOK;
+  el.title = mg.error || (mg.applied ? "已开启 · 关闭时还原 .poe2-marker-gold 备份" : "把个人定位的橙色叉改成亮金色");
+}
+$("iniMarkerGold").onchange = async () => {
+  const on = $("iniMarkerGold").checked;
+  try {
+    setLog([await mygo.call("Svc.SetMarkerGold", on)]);
+    await loadMarkerGold();
+  } catch (e) {
+    setLog(["❌ " + e.message]);
+    await loadMarkerGold();
+  }
+};
 $("iniFullMap").onchange = async () => {
   const on = $("iniFullMap").checked;
   if (on && !confirm("开启全图会修改游戏小地图着色器，并清除对应 Metal 缓存。可能不符合 GGG 服务条款，有账号风险。确定开启？")) {

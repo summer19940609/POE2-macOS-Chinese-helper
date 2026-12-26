@@ -87,12 +87,41 @@ func TestMapClearIniUpdate(t *testing.T) {
 	out := updateIniValues(raw, map[string]map[string]string{
 		"UI": {
 			"minimap_geometry_alpha":    "1",
-			"minimap_walkability_alpha": "0.15",
+			"minimap_walkability_alpha": "1",
 		},
 	})
 	m := parseIniMap(out)
-	if m["UI"]["minimap_geometry_alpha"] != "1" || m["UI"]["minimap_walkability_alpha"] != "0.15" {
+	if m["UI"]["minimap_geometry_alpha"] != "1" || m["UI"]["minimap_walkability_alpha"] != "1" {
 		t.Fatalf("unexpected minimap values: %#v", m["UI"])
+	}
+	out = updateIniValues(out, map[string]map[string]string{
+		"UI": {
+			"minimap_geometry_alpha":    "0.55",
+			"minimap_walkability_alpha": "0.55",
+		},
+	})
+	m = parseIniMap(out)
+	if m["UI"]["minimap_geometry_alpha"] != "0.55" || m["UI"]["minimap_walkability_alpha"] != "0.55" {
+		t.Fatalf("unexpected default minimap values: %#v", m["UI"])
+	}
+}
+
+func TestMapClearDetectedFromGeometry(t *testing.T) {
+	cases := []struct {
+		geo, walk string
+		want      bool
+	}{
+		{"1", "1", true},
+		{"1", "0.15", true},
+		{"0.55", "0.55", false},
+		{"0.55", "1", false},
+	}
+	for _, c := range cases {
+		raw := "[UI]\nminimap_geometry_alpha=" + c.geo + "\nminimap_walkability_alpha=" + c.walk + "\n"
+		got := mapClearFromIni(parseIniMap(raw))
+		if got != c.want {
+			t.Fatalf("geometry %s walkability %s: got %v want %v", c.geo, c.walk, got, c.want)
+		}
 	}
 }
 
