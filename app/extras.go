@@ -316,9 +316,7 @@ func (s *Svc) GetGameIni() GameIniInfo {
 	in.EngItems = strings.EqualFold(m["UI"]["show_english_item_names"], "true")
 	in.EngSkills = strings.EqualFold(m["UI"]["show_english_skill_names"], "true")
 	in.PerfCompact = strings.EqualFold(m["UI"]["performance_metrics_graph_mode"], "single")
-	if geo, err := strconv.ParseFloat(m["UI"]["minimap_geometry_alpha"], 64); err == nil && geo >= 0.9 {
-		in.MapClear = true
-	}
+	in.MapClear = mapClearFromIni(m)
 	in.MiniLifeBar = strings.EqualFold(m["UI"]["show_player_mini_life_bar"], "true")
 	in.LifeLevels = strings.EqualFold(m["UI"]["show_life_levels"], "true")
 	in.AlwaysSockets = strings.EqualFold(m["UI"]["always_show_sockets"], "true")
@@ -513,10 +511,17 @@ func (s *Svc) SetPerfOverlay(compact bool) (string, error) {
 	})
 }
 
+// mapClearFromIni 只看轮廓透明度。轮廓 >= 0.9 视为开启，
+// 因此旧的 1 / 0.15 和新的 1 / 1 都会显示为开启。
+func mapClearFromIni(m map[string]map[string]string) bool {
+	geo, err := strconv.ParseFloat(m["UI"]["minimap_geometry_alpha"], 64)
+	return err == nil && geo >= 0.9
+}
+
 func (s *Svc) SetMapClear(clear bool) (string, error) {
 	geo, walk, label := "0.55", "0.55", "默认（轮廓 0.55 / 底色 0.55）"
 	if clear {
-		geo, walk, label = "1", "0.15", "高对比边界（轮廓 1 / 底色 0.15）"
+		geo, walk, label = "1", "1", "高对比边界（轮廓 1 / 底色 1）"
 	}
 	return s.editGameIni(func(raw string) (string, string, error) {
 		next := updateIniValues(raw, map[string]map[string]string{
@@ -639,6 +644,108 @@ func (s *Svc) SetFullMap(on bool) (string, error) {
 		return fmt.Sprintf("✅ 已开启全图（补丁分包 %s，耗时 %.1fs）。请重启游戏使着色器生效。改的是本地小地图着色器，可能不符合 GGG 服务条款，有账号风险；游戏更新后需重新开启。", bundle, sec), nil
 	}
 	return "✅ 已关闭全图并还原备份的着色器分包（重启游戏生效）", nil
+}
+
+// ── 个人定位亮金色（只改 MyPlayer 图标的 BC7 端点颜色）──
+
+type MarkerGoldInfo struct {
+	Applied   bool   `json:"applied"`
+	State     string `json:"state"`
+	HasBackup bool   `json:"hasBackup"`
+	Bundle    string `json:"bundle"`
+	BackupDir string `json:"backupDir"`
+	Running   bool   `json:"running"`
+	ToolsOK   bool   `json:"toolsOK"`
+	Error     string `json:"error,omitempty"`
+}
+
+func (s *Svc) runMarkerGoldTool(cmd string) (map[string]any, error) {
+	s.mu.Lock()
+	g := s.path
+	s.mu.Unlock()
+	if !validGame(g) {
+		return nil, errors.New("还没有找到游戏目录")
+	}
+	root := toolsRoot()
+	if root == "" {
+		return nil, errors.New("找不到汉化工具目录（tools/patch_marker_gold.py 与 lib/libooz.dylib）")
+	}
+	script := filepath.Join(root, "tools/patch_marker_gold.py")
+	if !fileExists(script) {
+		return nil, errors.New("缺少 tools/patch_marker_gold.py，请更新助手")
+	}
+	if !fileExists(filepath.Join(root, "lib/libooz.dylib")) {
+		return nil, errors.New("缺少 lib/libooz.dylib")
+	}
+	if msg := envProblem(false); msg != "" {
+		return nil, errors.New(msg)
+	}
+	c := exec.Command(python(), "-I", script, cmd, g)
+	c.Dir = root
+	var se bytes.Buffer
+	c.Stderr = &se
+	out, err := c.Output()
+	if err != nil {
+		msg := strings.TrimSpace(se.String())
+		if msg == "" {
+			msg = strings.TrimSpace(string(out))
+		}
+		if msg == "" {
+			msg = err.Error()
+		}
+		var fail map[string]any
+		if json.Unmarshal(out, &fail) == nil {
+			if e, ok := fail["error"].(string); ok && e != "" {
+				return fail, errors.New(e)
+			}
+		}
+		return nil, errors.New(msg)
+	}
+	var res map[string]any
+	if err := json.Unmarshal(out, &res); err != nil {
+		return nil, fmt.Errorf("解析个人定位工具输出失败: %w", err)
+	}
+	if ok, _ := res["ok"].(bool); !ok {
+		if e, ok := res["error"].(string); ok && e != "" {
+			return res, errors.New(e)
+		}
+		return res, errors.New("个人定位工具失败")
+	}
+	return res, nil
+}
+
+func (s *Svc) GetMarkerGold() MarkerGoldInfo {
+	info := MarkerGoldInfo{Running: gameRunning(), ToolsOK: toolsRoot() != ""}
+	res, err := s.runMarkerGoldTool("status")
+	if err != nil {
+		info.Error = err.Error()
+		return info
+	}
+	info.Applied, _ = res["applied"].(bool)
+	info.State, _ = res["state"].(string)
+	info.HasBackup, _ = res["hasBackup"].(bool)
+	info.Bundle, _ = res["bundle"].(string)
+	info.BackupDir, _ = res["backupDir"].(string)
+	return info
+}
+
+func (s *Svc) SetMarkerGold(on bool) (string, error) {
+	if gameRunning() {
+		return "", errors.New("请先完全退出《流亡黯道2》再开关个人定位亮金色")
+	}
+	cmd := "restore"
+	if on {
+		cmd = "apply"
+	}
+	res, err := s.runMarkerGoldTool(cmd)
+	if err != nil {
+		return "", err
+	}
+	if on {
+		sec, _ := res["seconds"].(float64)
+		return fmt.Sprintf("✅ 已把个人定位标记改成亮金色（只改 MyPlayer，耗时 %.1fs）。原分包备份在 .poe2-marker-gold，关闭开关即可还原。重启游戏生效。", sec), nil
+	}
+	return "✅ 已还原个人定位标记为原来的橙色（重启游戏生效）", nil
 }
 
 var iniToggleAllowlist = map[string]struct {
