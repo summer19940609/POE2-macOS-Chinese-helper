@@ -48,7 +48,7 @@ Mac 版客户端资源包内本身就带有完整的官方繁中译文表，只�
 
 - **系统要求**：Apple Silicon Mac，macOS 12 或更高版本，已安装 Steam 版或 GGG 官网独立版《流放之路 2》（Steam 版支持 APFS / exFAT 外接硬盘）。
 - **安装步骤**：
-  1. 到 [Releases](https://github.com/summer19940609/POE2-macOS-Chinese-helper/releases) 下载 `流放之路2汉化助手.dmg`。
+  1. 到 [Releases](https://github.com/summer19940609/POE2-macOS-Chinese-helper/releases) 下载 `poe2zh-macos-arm64.dmg`。
   2. 双击打开，将「流放之路2汉化助手」拖入「应用程序」。
   3. 首次打开若 macOS 提示"Apple 无法验证……"（未购买苹果公证签名），点「完成」后任选其一放行（只需一次）：
      - 「系统设置」→「隐私与安全性」→ 底部点 **「仍要打开」**。

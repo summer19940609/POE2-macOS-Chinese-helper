@@ -60,10 +60,10 @@ jobs:
           D=$(mktemp -d)
           cp -R "rust-app/build/流放之路2汉化助手.app" "$D/"
           ln -s /Applications "$D/应用程序"
-          rm -f "dist/流放之路2汉化助手.dmg"
-          hdiutil create -volname "流放之路2汉化助手" -srcfolder "$D" -ov -format UDZO "dist/流放之路2汉化助手.dmg"
+          rm -f "dist/poe2zh-macos-arm64.dmg"
+          hdiutil create -volname "流放之路2汉化助手" -srcfolder "$D" -ov -format UDZO "dist/poe2zh-macos-arm64.dmg"
           rm -rf "$D"
-          (cd dist && shasum -a 256 poe2zh-macos-arm64.zip "流放之路2汉化助手.dmg" > SHA256SUMS.txt)
+          (cd dist && shasum -a 256 poe2zh-macos-arm64.zip "poe2zh-macos-arm64.dmg" > SHA256SUMS.txt)
           ls -lh dist/
           cat dist/SHA256SUMS.txt
 
@@ -89,21 +89,21 @@ jobs:
           - 补丁引擎已编进二进制，不需要 Python。
 
           ### 下载说明
-          - 下载 **流放之路2汉化助手.dmg**，拖入「应用程序」。
+          - 下载 **poe2zh-macos-arm64.dmg**，拖入「应用程序」。
           EOF
 
           TITLE="流放之路 2 汉化助手 rust $TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" \
               "dist/poe2zh-macos-arm64.zip" \
-              "dist/流放之路2汉化助手.dmg" \
+              "dist/poe2zh-macos-arm64.dmg" \
               "dist/SHA256SUMS.txt" \
               --clobber
             gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE"
           else
             gh release create "$TAG" \
               "dist/poe2zh-macos-arm64.zip" \
-              "dist/流放之路2汉化助手.dmg" \
+              "dist/poe2zh-macos-arm64.dmg" \
               "dist/SHA256SUMS.txt" \
               --title "$TITLE" \
               --notes-file "$NOTES_FILE"
