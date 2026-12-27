@@ -88,6 +88,9 @@ const BLUE_HEX: u32 = 0x2563eb;
 const BLUE_HOVER_HEX: u32 = 0x1d4ed8;
 const BLUE_ACTIVE_HEX: u32 = 0x1e40af;
 const BLUE_SOFT_HEX: u32 = 0xdbeafe;
+const STEAM_BG_HEX: u32 = 0xe0f2fe;
+const STEAM_TEXT_HEX: u32 = 0x0369a1;
+const STEAM_BORDER_HEX: u32 = 0xbae6fd;
 
 const GREEN_HEX: u32 = 0x16a34a;
 const GREEN_TEXT_HEX: u32 = 0x15803d;
@@ -298,7 +301,7 @@ impl Render for LogDialogView {
                 div()
                     .h(px(380.0))
                     .w_full()
-                    .bg(hex(BG_SOFT))
+                    .bg(hex(BG_TINT))
                     .border_1()
                     .border_color(hex(BORDER_HEX))
                     .rounded(px(8.0))
@@ -534,6 +537,7 @@ pub struct HelperApp {
     campaign: CampaignData,
     selected_act: u32,
     only_perm: bool,
+    only_main: bool,
     follow_zone: bool,
     zone: ZoneInfo,
     done_steps: HashSet<String>,
@@ -692,6 +696,7 @@ impl HelperApp {
             campaign,
             selected_act: 1,
             only_perm: false,
+            only_main: false,
             follow_zone: true,
             zone: ZoneInfo::default(),
             done_steps,
@@ -740,9 +745,7 @@ impl HelperApp {
                 let first_ready = self.logs.len() == 1 && self.logs[0].contains("正在加载");
                 if first_ready {
                     self.logs.clear();
-                    if info.valid {
-                        self.push_log("暂无操作");
-                    } else {
+                    if !info.valid {
                         self.push_log("⚠️ 未自动识别到游戏目录，请点击「更改」手动选择。");
                     }
                 }
@@ -1880,20 +1883,23 @@ impl HelperApp {
                                             .child(state_title),
                                     )
                                     .when(self.info.valid, |el| {
+                                        let steam = self.info.mode == "steam";
                                         el.child(
                                             Tag::custom(
-                                                hex(BG_SOFT),
-                                                hex(TEXT_SECONDARY_HEX),
-                                                hex(BORDER_HEX),
+                                                hex(if steam { STEAM_BG_HEX } else { BG_SOFT }),
+                                                hex(if steam {
+                                                    STEAM_TEXT_HEX
+                                                } else {
+                                                    TEXT_SECONDARY_HEX
+                                                }),
+                                                hex(if steam {
+                                                    STEAM_BORDER_HEX
+                                                } else {
+                                                    BORDER_HEX
+                                                }),
                                             )
                                             .small()
-                                            .child(
-                                                if self.info.mode == "steam" {
-                                                    "Steam 版"
-                                                } else {
-                                                    "官网版"
-                                                },
-                                            ),
+                                            .child(if steam { "Steam 版" } else { "官网版" }),
                                         )
                                     })
                                     .when(self.info.running, |el| {
@@ -2260,7 +2266,7 @@ impl HelperApp {
             .w_full()
             .min_w_0()
             .gap(px(12.0))
-            // 1. Mac 画面预设 (.ini)
+            // 1. Mac 画面预设
             .child(
                 card_box(cx)
                     .gap(px(7.0))
@@ -2268,7 +2274,7 @@ impl HelperApp {
                         h_flex()
                             .justify_between()
                             .items_center()
-                            .child(section_title("Mac 画面预设 (.ini)"))
+                            .child(section_title("Mac 画面预设"))
                             .child(
                                 div()
                                     .text_size(px(12.0))
@@ -2326,7 +2332,7 @@ impl HelperApp {
                             )),
                     ),
             )
-            // 2. 双语与界面 (.ini)
+            // 2. 双语与界面
             .child(
                 card_box(cx)
                     .flex_1()
@@ -2335,7 +2341,7 @@ impl HelperApp {
                         h_flex()
                             .justify_between()
                             .items_center()
-                            .child(section_title("双语与界面 (.ini)"))
+                            .child(section_title("双语与界面"))
                             .child(
                                 Button::new("ini-qol-btn")
                                     .h(px(32.0))
@@ -2947,6 +2953,11 @@ impl HelperApp {
 
     // ── Tab 3: Campaign ──
 
+    fn step_is_main(step: &crate::campaign::StepData) -> bool {
+        !step.opt && !step.text.starts_with("（可选）")
+    }
+
+
     fn render_campaign(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let act_opt = self
             .campaign
@@ -2985,10 +2996,13 @@ impl HelperApp {
                 let steps: Vec<_> = z
                     .steps
                     .iter()
-                    .filter(|s| !self.only_perm || s.tags.iter().any(|t| t.k == "perm"))
+                    .filter(|s| {
+                        (!self.only_perm || s.tags.iter().any(|t| t.k == "perm"))
+                            && (!self.only_main || Self::step_is_main(s))
+                    })
                     .cloned()
                     .collect();
-                if self.only_perm && steps.is_empty() {
+                if (self.only_perm || self.only_main) && steps.is_empty() {
                     continue;
                 }
                 if pending_scroll.as_deref() == Some(z.id.as_str()) {
@@ -3066,6 +3080,15 @@ impl HelperApp {
                                 h_flex()
                                     .gap_3()
                                     .items_center()
+                                    .child(
+                                        Checkbox::new("camp-only-main")
+                                            .label("仅显示主线")
+                                            .checked(self.only_main)
+                                            .on_click(cx.listener(|this, on: &bool, _, cx| {
+                                                this.only_main = *on;
+                                                cx.notify();
+                                            })),
+                                    )
                                     .child(
                                         Checkbox::new("camp-only-perm")
                                             .label("仅永久奖励")
@@ -3239,7 +3262,7 @@ impl HelperApp {
                                 )
                                 .children(steps.into_iter().map(|s| {
                                     let checked = self.done_steps.contains(&s.id);
-                                    let main = !s.opt && !s.text.starts_with("（可选）");
+                                    let main = Self::step_is_main(&s);
                                     let sid = s.id.clone();
                                     let text_col = if checked {
                                         hex(TEXT_MUTED_HEX)
@@ -3401,13 +3424,12 @@ fn scroll_box(
         .flex_col()
         .overflow_hidden()
         .child(
-            scroll_content
+            div()
                 .id(id)
                 .size_full()
-                .flex()
-                .flex_col()
                 .overflow_y_scroll()
-                .track_scroll(handle),
+                .track_scroll(handle)
+                .child(scroll_content),
         )
         .child(
             div()
