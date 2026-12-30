@@ -647,6 +647,14 @@ pub fn run_patch_and_verify(
     if cfg.sc_mode && opts.font_bold {
         req_paths.push(sc_semibold_path.clone());
     }
+    // Mac 客户端没有 Mercenary 类，加载 ExileMercenary 会 abort。
+    let exile_merc = [
+        "metadata/monsters/rogueexiles/strdex/exilemercenary1.ot".to_string(),
+        "metadata/monsters/rogueexiles/strdex/exilemercenary2.ot".to_string(),
+    ];
+    for p in &exile_merc {
+        req_paths.push(p.clone());
+    }
 
     let mut wanted_hashes = HashSet::with_capacity(req_paths.len() + 4);
     for p in &req_paths {
@@ -720,6 +728,20 @@ pub fn run_patch_and_verify(
         "csd files: {} blocks swapped: {}",
         csd_count, tot_sw
     ));
+    let old_cls = encode_utf16le("class = \"Mercenary\"");
+    let new_cls = encode_utf16le("class = \"Sorceress\"");
+    for p in &exile_merc {
+        let Some(raw) = extracted.get(p) else {
+            continue;
+        };
+        let Some(at) = raw.windows(old_cls.len()).position(|w| w == old_cls.as_slice()) else {
+            continue;
+        };
+        let mut nd = raw.clone();
+        nd[at..at + old_cls.len()].copy_from_slice(&new_cls);
+        patched.insert(p.clone(), nd);
+        logger.log(format!("mercenary class -> Sorceress: {}", p));
+    }
     let total_mb: f64 = patched.values().map(Vec::len).sum::<usize>() as f64 / 1e6;
     logger.log(format!(
         "total patched files: {} bytes: {:.1} MB",
