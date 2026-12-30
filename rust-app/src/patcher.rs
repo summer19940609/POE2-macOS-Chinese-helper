@@ -728,19 +728,30 @@ pub fn run_patch_and_verify(
         "csd files: {} blocks swapped: {}",
         csd_count, tot_sw
     ));
-    let old_cls = encode_utf16le("class = \"Mercenary\"");
-    let new_cls = encode_utf16le("class = \"Sorceress\"");
+    let merc_cls = encode_utf16le("class = \"Mercenary\"");
+    let sorc_cls = encode_utf16le("class = \"Sorceress\"");
+    let (from_cls, to_cls) = if opts.crash_compat {
+        (&merc_cls, &sorc_cls)
+    } else {
+        (&sorc_cls, &merc_cls)
+    };
     for p in &exile_merc {
         let Some(raw) = extracted.get(p) else {
             continue;
         };
-        let Some(at) = raw.windows(old_cls.len()).position(|w| w == old_cls.as_slice()) else {
-            continue;
-        };
-        let mut nd = raw.clone();
-        nd[at..at + old_cls.len()].copy_from_slice(&new_cls);
-        patched.insert(p.clone(), nd);
-        logger.log(format!("mercenary class -> Sorceress: {}", p));
+        if let Some(at) = raw.windows(from_cls.len()).position(|w| w == from_cls.as_slice()) {
+            let mut nd = raw.clone();
+            nd[at..at + from_cls.len()].copy_from_slice(to_cls);
+            patched.insert(p.clone(), nd);
+            logger.log(format!(
+                "闪退兼容：{} 职业改为 {}",
+                p,
+                if opts.crash_compat { "Sorceress" } else { "Mercenary" }
+            ));
+        } else if opts.crash_compat && raw.windows(to_cls.len()).any(|w| w == to_cls.as_slice()) {
+            patched.insert(p.clone(), raw.clone());
+            logger.log(format!("闪退兼容：{} 已是 Sorceress", p));
+        }
     }
     let total_mb: f64 = patched.values().map(Vec::len).sum::<usize>() as f64 / 1e6;
     logger.log(format!(

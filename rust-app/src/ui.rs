@@ -2213,7 +2213,24 @@ impl HelperApp {
                                     .flex_none(),
                                 ),
                             )
-                            .child(div().flex_1().min_w_0()),
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    switch_tile(
+                                        "opt-crash",
+                                        "闪退兼容",
+                                        "",
+                                        self.opts.crash_compat,
+                                        true,
+                                        cx.listener(|this, checked: &bool, _, cx| {
+                                            this.opts.crash_compat = *checked;
+                                            this.save_opts();
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .w_full()
+                                    .flex_none(),
+                                ),
+                            ),
                     )
                     .child(
                         h_flex()

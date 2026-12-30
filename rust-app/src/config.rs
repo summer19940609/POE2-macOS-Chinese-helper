@@ -13,6 +13,8 @@ pub struct PatchOpts {
     pub quest_font: String,
     pub mark_main_quests: bool,
     pub glossary: bool,
+    #[serde(default = "default_crash_on")]
+    pub crash_compat: bool,
 }
 
 impl Default for PatchOpts {
@@ -22,8 +24,13 @@ impl Default for PatchOpts {
             quest_font: "large".to_string(),
             mark_main_quests: true,
             glossary: false,
+            crash_compat: true,
         }
     }
+}
+
+fn default_crash_on() -> bool {
+    true
 }
 
 pub fn normalize_patch_opts(mut o: PatchOpts) -> PatchOpts {
@@ -269,6 +276,7 @@ mod tests {
             quest_font: "xl".to_string(),
             mark_main_quests: false,
             glossary: true,
+            crash_compat: true,
         };
         assert!(patch_opts_args(&o, false).is_empty());
         assert_eq!(
