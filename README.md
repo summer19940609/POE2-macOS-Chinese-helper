@@ -1,125 +1,49 @@
 # 流放之路 2 汉化助手（macOS）
 
-把 **Mac 版《流放之路 2》（Path of Exile 2，支持 Steam 版与 GGG 官网独立版）** 切换为 **PC 版官方繁体中文 1:1 译文** 或 **OpenCC 等长繁转简（简体中文）**，并提供备份校验、过滤器中文化、画面预设、`.ini` 增强开关与剧情路线辅助。
+将 macOS 版《流放之路 2》（Steam 版与 GGG 官网独立版）切换为**官方繁体中文**或 **OpenCC 简体中文**，并提供画面优化、物品过滤器中文化与剧情路线辅助。
 
-Mac 版客户端资源包内本身就带有完整的官方繁中译文表，只是程序限制无法在界面里选择。本工具把这些官方译文安全地换到英文资源位上（简中模式通过内置 OpenCC 等长词典转换并保留指针完整性），不是机翻。
+> 客户端资源包内本就带有完整官方繁中译文，本工具仅将其安全替换到英文资源位（简中通过内置 OpenCC 等长转换），非机翻；修改前自动备份并逐项校验，可随时还原。
 
-## 核心功能
+## 主要功能
 
-### 汉化与安全
-- **繁中 / 简中双目标切换**：支持 1:1 官方繁体中文，以及内置 `OpenCC` 等长繁转简的简体中文（启用游戏自带 `Noto Sans SC` 字体并保留 `Noto Sans CJK TC` 回退）。
-- **简中补丁可选项**：加粗字体（`NotoSansSC-SemiBold`）、主线任务 `★★` 前置标注（仅 `type=0`）、常用术语微调词典（等长替换少量台译）、任务追踪字号（标准 / 偏大 / 大号）。
-- **Steam 版与外接硬盘原生支持**：自动解析 `libraryfolders.vdf`，同时支持 **APFS 与 exFAT 外接硬盘**；仅备份和替换 `Bundles2/_.index.bin` 与单个目标分包（备份约 145 MB），全部校验通过后才原子写入。
-- **官网独立版支持**：通过 APFS 克隆备份 `Content.ggpk.official`，在 `.patchtest` 副本打补丁并核对通过后替换；启动时带 `--nopatch` 参数跳过更新核对。
-- **极速状态识别与汉化流水线**：
-  - 通过 20 字节对齐哈希定位直接读取两个关键文件，启动时识别当前语言。
-  - Steam 模式顺序读压缩包，并在内存里并行解压 Oodle 分包。
-- **预检、备份校验与更新守卫**：
-  - 汉化前自动执行只读兼容性预检（目录、磁盘空间、备份状态），也可手动点击「预检」查看。
-  - 备份时记录 `backup_meta.json` 与版本信息；支持「校验备份」只读核对完整性，以及游戏更新覆盖汉化后的「一键重新汉化」提醒。
-  - 首帧直接读取本地版本与磁盘缓存（`gamever_cache.json`），后台并行联网检测 GGG 官方补丁服务器，版本未变时跳过重复 `HEAD` 请求。
-- **应用内检查更新**：查询 GitHub Releases 里名称包含 `rust` 的发布，可打开对应 DMG 下载页。
+- **繁简汉化与安全还原**：支持官方繁体中文与简体中文（可选字体加粗、任务字号、主线 `★★` 标注及术语微调）；支持 APFS / exFAT 外接硬盘，写入前自动预检与校验，游戏更新后可一键重新汉化或还原英文。
+- **画面与 `.ini` 设置**：内置 `M4 保帧优化` / `清晰 2K` 画面预设、物品/技能双语原名、常用体验开关、Tab 地图参数（`地形` / `地图` 透明度）与定位标记调整，自动备份可恢复；实验性风险功能默认关闭。
+- **物品过滤器中文化**：一键下载 NeverSink 过滤器或导入本地 `.filter`，自动将匹配词转为中文，避免客户端校验报错。
+- **剧情助手与兼容**：第 1–6 幕路线辅助（只读监听 `Client.txt` 自动识别区域，支持主线与永久奖励筛选）；提供已知 Mac 闪退兼容开关。
 
-### 控制台与 `.ini` 设置
-- **淡蓝白双栏控制台（`1000×750`）**：
-  - 顶部通栏 **2 行终端输出条**，配备统一线框图标（日志体检、取消、复制、展开），点击 `⤢` 可弹出大尺寸实时同步终端弹框（`Esc` 或点遮罩关闭）。
-  - 顶栏右侧提供 **`常用 ▾` 下拉菜单**（官方市集、PoE2DB、FilterBlade、Maxroll、Preferences），三个分页均可快速访问。
-  - 左栏集中汉化控制（状态、繁/简切换、一键汉化/还原/进入游戏、简中补丁选项）；右栏集中 `.ini` 设置（画面预设、双语/界面开关、Tab 地图参数）。
-- **Mac 画面预设（自动备份、可一键恢复）**：默认高亮 `M4 保帧优化`（1080p + MetalFX 性能、关全局光照/低阴影/低光源/低水面、动态分辨率保 60、材质中 + 8x 过滤、低声音通道/关混响、关震屏/镜头旋转、bloom 0.25、过滤物品完全隐藏、大号粉色光标、低血闪烁、时钟），另提供 `清晰 2K`、`恢复备份`。
-- **双语、界面与体验开关**：
-  - 物品英文原名、技能英文原名、精简 F1 面板（`single` 单行模式）。
-  - 6 项独立体验开关 + `一键推荐`：头顶血蓝条、血球数值、常驻插槽、光环图标、切后台静音、三重缓冲（默认开启）。
-  - **高对比 Tab 地图 + 自定义参数**：提供「地形」「地图」两个 `0–1` 数值输入框（回车或点「应用」写入），按实测游戏内映射对齐：
-    - `minimap_geometry_alpha` = **地形透明度**（推荐 `0.15`）
-    - `minimap_walkability_alpha` = **地图透明度**（推荐 `1`）
-- **其他工具开关**：个人定位标记颜色/尺寸可独立备份并还原。开全图是未在运行中游戏验证、存在服务条款风险的实验功能，默认关闭。
+## 安装与使用
 
-### 官方物品过滤器（`.filter`）
-- 支持一键下载 **NeverSink 0-SOFT ～ 6-UBER-PLUS-STRICT** 或导入本地 `.filter` 文件到 `Preferences/ItemFilters/`。
-- **自动中文化适配**：读取英文原版备份与当前汉化包（优先 `.datcl64` UTF-32LE 表），自动转换过滤器里的 `BaseType` / `Class` 等匹配词，避免因中文客户端校验失败报错。
-- **NeverSink 版本检测**：记录本地 Release tag 与日期，远程最新版缓存 6 小时；已是最新显示绿色，有更新或未记录显示黄色。
+**系统要求**：Apple Silicon Mac，macOS 12+，已安装 Steam 版或官网独立版《流放之路 2》。
 
-### 剧情助手（第 1–6 幕）
-- 数据参考 [domistae/poe2-leveling](https://github.com/domistae/poe2-leveling)（MIT），结合官方简体中文区域名。
-- 只读监听 `Cache/Logs/Client.txt` 自动识别当前区域，支持章节切换、`仅显示主线`、`仅永久奖励` 筛选、`跟随区域`、`定位当前`（自动居中）、勾选进度与 `重置本幕`。
-- 单层全高滚动布局（切换至「剧情」页自动隐藏顶部终端条），首行固定幕数切换与筛选按钮。
-
-## 系统要求与安装
-
-- **系统要求**：Apple Silicon Mac，macOS 12 或更高版本，已安装 Steam 版或 GGG 官网独立版《流放之路 2》（Steam 版支持 APFS / exFAT 外接硬盘）。
-- **安装步骤**：
-  1. 到 [Releases](https://github.com/summer19940609/POE2-macOS-Chinese-helper/releases) 下载 `poe2zh-macos-arm64.dmg`。
-  2. 双击打开，将「流放之路2汉化助手」拖入「应用程序」。
-  3. 首次打开若 macOS 提示"Apple 无法验证……"（未购买苹果公证签名），点「完成」后任选其一放行（只需一次）：
-     - 「系统设置」→「隐私与安全性」→ 底部点 **「仍要打开」**。
-     - 或在终端执行：`xattr -dr com.apple.quarantine "/Applications/流放之路2汉化助手.app"`
-
-## 使用方法
-
-1. **完全退出游戏**（Steam 版无需退出 Steam；修改 `.ini` 预设与开关也需先退出游戏，否则游戏退出时会覆盖）。
-2. 打开助手，在左栏选目标语言（`繁中` / `简中`）与简中可选项。
-3. 点击 **一键汉化**，等待终端输出出现 `✅`（Steam 版约 33 秒）。
-4. 点击 **进入游戏** 启动。登录界面的语言请保持 **English**（汉化替换的正是英文资源位）。
-
-**游戏更新后**：Steam 或官网更新还原成英文后，助手会自动提示，再点一次「一键重新汉化」即可。若从中文版升级前需要还原，点「还原英文」即可恢复。
-
-## 工作原理
-
-1. Mac 版与 PC 版共享 `data/balance/traditional chinese/` 下的官方繁中文本表（当前版本共 478 张）以及 `data/statdescriptions/*.csd`。
-2. **官网独立版**用 APFS 克隆备份 `Content.ggpk.official` 并在 `.patchtest` 副本上修改；**Steam 版**直接输出到 `.poe2zh.patchtest`，核对全部通过后备份原版 2 个文件至 `.poe2zh-official/` 再原子替换进 `Bundles2/`。
-3. 补丁流程依次完成：替换英文表（简中模式执行 OpenCC 等长繁转简并跳过会破坏指针的二进制字段）→ 按官方繁中 `uisettings` 合并字体配置（可选加粗与任务追踪字号）→ 替换 `.csd` 文本 → 修正 ASCII 后的全角标点防方框 → 用 raw bundle 打包并回填索引。
-4. 写入前核对路径与文件数、表内容、指针、主线 `★★` 标注、`uisettings.xml` 字体规则，以及未改动分包是否逐字节一致、能否解压。核对不过就不会替换正式文件。
+1. **安装**：从 [Releases](https://github.com/summer19940609/POE2-macOS-Chinese-helper/releases) 下载 `poe2zh-macos-arm64.dmg`，拖入「应用程序」。首次打开若提示未公证，点「完成」后在 **系统设置 → 隐私与安全性** 点 **「仍要打开」**，或执行：
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/流放之路2汉化助手.app"
+   ```
+2. **汉化**：完全退出游戏 → 选择 `繁中` / `简中` 与可选项 → 点击 **一键汉化**，等待出现 `✅`（Steam 版约 33 秒）。
+3. **启动**：点击 **进入游戏** 启动（登录界面语言保持 **English**）。游戏更新还原成英文后，按提示点 **一键重新汉化** 即可；修改 `.ini` 预设或开关也需先完全退出游戏。
 
 ## 常见问题
 
-| 提示 / 现象 | 原因与处理 |
+| 现象 | 处理方式 |
 |---|---|
-| 没有权限读取游戏文件 | 外接硬盘权限：系统设置 → 隐私与安全性 → 文件与文件夹，允许本软件访问「可移除的宗卷」。 |
-| 过滤器加载报错（找不到某基础类型） | 游戏被汉化为中文后需使用中文名匹配；到「过滤器」页重新下载 NeverSink 或点击对应过滤器的「转中文」。 |
-| 修改 `.ini` 后进游戏没生效 | 修改时游戏仍在运行，或改错了滑块映射；请确认已退出游戏再应用，且 **`地形` = `minimap_geometry_alpha`、`地图` = `minimap_walkability_alpha`**。 |
-| 游戏玩一会儿闪退 | 常见为官方 Mac 客户端问题（如 `MetalKit` 场景切换崩溃或 `Network::DeserialisationFailure`）。网络反序列化问题可尝试 `/dnd` 并关闭世界/交易频道；磁盘损坏可先用 Steam 验证完整性。 |
-| 打补丁失败 / 核对未通过 | 未通过校验前不会改动游戏文件；请保存 `~/Library/Logs/PoE2-zh-helper/最近一次汉化.log` 反馈到 Issues。 |
+| 无法读取外接硬盘 | **系统设置 → 隐私与安全性 → 文件与文件夹**，允许本应用访问「可移除的宗卷」。 |
+| 过滤器加载报错 | 到「过滤器」页重新下载 NeverSink 或点击对应过滤器的 **转中文**。 |
+| `.ini` 修改未生效 | 确认修改前已退出游戏；`地形` = `minimap_geometry_alpha`，`地图` = `minimap_walkability_alpha`。 |
+| 游戏闪退 | 可开启「闪退兼容」开关；其余多为官方 Mac 客户端或网络问题（可尝试 `/dnd` 关频道或 Steam 验证完整性）。 |
+| 补丁或校验失败 | 校验未过不会改动游戏文件，请携带 `~/Library/Logs/PoE2-zh-helper/最近一次汉化.log` 反馈到 Issues。 |
 
 ## 从源码构建
 
-需要 Xcode 命令行工具（`clang`）和 Rust stable。
+需要 Xcode 命令行工具（`clang`）与 Rust stable：
 
 ```bash
 git clone https://github.com/summer19940609/POE2-macOS-Chinese-helper.git
 cd POE2-macOS-Chinese-helper
-./rust-app/build.sh   # → rust-app/build/流放之路2汉化助手.app
-cd rust-app && cargo test
+./rust-app/build.sh
 ```
 
-## 目录结构
+## 致谢与声明
 
-```text
-rust-app/                   原生界面与汉化引擎（Rust / GPUI）
-  src/                      补丁、解压、繁转简、过滤器、界面
-  assets/                   剧情数据与 OpenCC 词典
-  Info.plist / AppIcon.icns
-  ooz/                      Oodle Kraken 解压源码（GPL-3.0，编进二进制，必须 -O0）
-  build.sh                  编译 .app
-.github/workflows/          Release 打包
-```
-
-## 致谢
-
-- 上游项目：[amesterdamcat/POE2-macOS-Chinese-helper](https://github.com/amesterdamcat/POE2-macOS-Chinese-helper)
-- [ooz](https://github.com/powzix/ooz)（Powzix，GPL-3.0）：Oodle Kraken 解压实现（必须以 `-O0` 编译，开启优化会静默输出错误数据）。
-- [GPUI](https://github.com/zed-industries/zed)：原生界面（通过 `gpui-kit`）。
-- [OpenCC](https://github.com/BYVoid/OpenCC)（Apache-2.0）：繁转简词典数据。
-- [domistae/poe2-leveling](https://github.com/domistae/poe2-leveling)（MIT）：第 1–6 幕剧情路线参考数据。
-- [NeverSink-PoE2litefilter](https://github.com/NeverSinkDev/NeverSink-PoE2litefilter)：官方物品过滤器来源。
-
-## 免责声明
-
-本项目是玩家制作的非官方工具，与 Grinding Gear Games（GGG）及其代理商无任何关联，也未经其认可。
-
-- 修改本地游戏资源包或着色器可能违反游戏服务条款。使用者须自行判断并承担一切风险，包括但不限于账号处分、游戏异常和数据损失。
-- 本软件按"现状"提供，不作任何明示或暗示的保证。作者不对因使用或无法使用本软件造成的任何直接或间接损失负责。
-- 游戏译文、字体、美术等素材版权归 GGG 及其他原权利人所有。
-
-## 许可证
-
-代码以 [GPL-3.0](LICENSE) 发布（因包含 GPL-3.0 的 `ooz`）。游戏素材不在此许可证范围内，OpenCC 词典遵循 Apache-2.0。
+- **致谢**：[amesterdamcat/POE2-macOS-Chinese-helper](https://github.com/amesterdamcat/POE2-macOS-Chinese-helper)（上游）、[ooz](https://github.com/powzix/ooz)（GPL-3.0）、[GPUI](https://github.com/zed-industries/zed)、[OpenCC](https://github.com/BYVoid/OpenCC)（Apache-2.0）、[domistae/poe2-leveling](https://github.com/domistae/poe2-leveling)（MIT）、[NeverSink-PoE2litefilter](https://github.com/NeverSinkDev/NeverSink-PoE2litefilter)。
+- **免责声明**：本工具为玩家自制非官方工具，与 GGG 无关。修改本地游戏资源可能违反服务条款，一切风险由使用者自行承担；软件按“现状”提供，游戏素材版权归原权利人所有。
+- **许可证**：代码以 [GPL-3.0](LICENSE) 发布（游戏素材除外，OpenCC 词典遵循 Apache-2.0）。

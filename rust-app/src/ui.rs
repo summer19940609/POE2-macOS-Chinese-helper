@@ -194,6 +194,7 @@ enum NavTab {
     Dashboard,
     Filters,
     Campaign,
+    Compat,
 }
 
 enum UiEvent {
@@ -1449,6 +1450,7 @@ impl HelperApp {
             NavTab::Dashboard => 0,
             NavTab::Filters => 1,
             NavTab::Campaign => 2,
+            NavTab::Compat => 3,
         };
 
         TitleBar::new().h(px(48.0)).pr_3().child(
@@ -1486,13 +1488,15 @@ impl HelperApp {
                                     this.tab = match *idx {
                                         1 => NavTab::Filters,
                                         2 => NavTab::Campaign,
+                                        3 => NavTab::Compat,
                                         _ => NavTab::Dashboard,
                                     };
                                     cx.notify();
                                 }))
                                 .child(UiTab::new().label("控制台"))
                                 .child(UiTab::new().label("过滤器"))
-                                .child(UiTab::new().label("剧情")),
+                                .child(UiTab::new().label("剧情"))
+                                .child(UiTab::new().label("兼容")),
                         )
                         .child(
                             Button::new("quick-menu-btn")
@@ -2213,24 +2217,7 @@ impl HelperApp {
                                     .flex_none(),
                                 ),
                             )
-                            .child(
-                                div().flex_1().min_w_0().child(
-                                    switch_tile(
-                                        "opt-crash",
-                                        "闪退兼容",
-                                        "",
-                                        self.opts.crash_compat,
-                                        true,
-                                        cx.listener(|this, checked: &bool, _, cx| {
-                                            this.opts.crash_compat = *checked;
-                                            this.save_opts();
-                                            cx.notify();
-                                        }),
-                                    )
-                                    .w_full()
-                                    .flex_none(),
-                                ),
-                            ),
+                            .child(div().flex_1().min_w_0()),
                     )
                     .child(
                         h_flex()
@@ -2641,6 +2628,63 @@ impl HelperApp {
     }
 
     // ── Tab 2: Filters ──
+
+    fn render_compat(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .gap(px(9.0))
+            .child(
+                h_flex()
+                    .justify_between()
+                    .items_center()
+                    .child(section_title("闪退兼容"))
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(hex(TEXT_MUTED_HEX))
+                            .child("选完点「一键汉化」生效"),
+                    ),
+            )
+            .child(
+                card_box(cx).gap(px(8.0)).child(
+                    h_flex()
+                        .justify_between()
+                        .items_center()
+                        .gap_3()
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(4.0))
+                                .child(
+                                    div()
+                                        .text_size(px(14.0))
+                                        .text_color(hex(TEXT_PRIMARY_HEX))
+                                        .child("墓志铭佣兵流放者"),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(hex(TEXT_MUTED_HEX))
+                                        .line_height(relative(1.45))
+                                        .child("Mac 客户端没有 Mercenary 职业。进入「墓志铭」会加载 ExileMercenary，然后直接退出。打开后，汉化时把这两只流放者改成已有的 Sorceress。"),
+                                ),
+                        )
+                        .child(
+                            Switch::new("compat-mercenary")
+                                .small()
+                                .checked(self.opts.crash_compat)
+                                .color(hex(BLUE_HEX))
+                                .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                    this.opts.crash_compat = *checked;
+                                    this.save_opts();
+                                    cx.notify();
+                                })),
+                        ),
+                ),
+            )
+    }
 
     fn render_filters(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let valid = self.info.valid;
@@ -3411,6 +3455,7 @@ impl Render for HelperApp {
                         NavTab::Dashboard => self.render_dashboard(cx).into_any_element(),
                         NavTab::Filters => self.render_filters(cx).into_any_element(),
                         NavTab::Campaign => self.render_campaign(cx).into_any_element(),
+                        NavTab::Compat => self.render_compat(cx).into_any_element(),
                     }),
             )
     }
